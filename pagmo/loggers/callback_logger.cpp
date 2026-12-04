@@ -44,10 +44,12 @@ callback_logger::callback_logger() : callback_logger(generation_callback{}) {}
  * @param interval one generation every \p interval is forwarded to \p gen_cb (0 disables logging).
  * @param ts thread safety level of the callables.
  * @param mig_cb callable invoked for each accepted migrant (may be empty).
+ * @param mo_gen_cb callable invoked for each logged generation of multi-objective algorithms (may be empty).
  */
 callback_logger::callback_logger(generation_callback gen_cb, unsigned interval, thread_safety ts,
-                                 migration_callback mig_cb)
-    : m_gen_cb(std::move(gen_cb)), m_mig_cb(std::move(mig_cb)), m_interval(interval), m_thread_safety(ts)
+                                 migration_callback mig_cb, mo_generation_callback mo_gen_cb)
+    : m_gen_cb(std::move(gen_cb)), m_mig_cb(std::move(mig_cb)), m_mo_gen_cb(std::move(mo_gen_cb)),
+      m_interval(interval), m_thread_safety(ts)
 {
 }
 
@@ -55,6 +57,13 @@ void callback_logger::on_generation(const logger_context &ctx, const generation_
 {
     if (m_gen_cb) {
         m_gen_cb(ctx, r);
+    }
+}
+
+void callback_logger::on_mo_generation(const logger_context &ctx, const mo_generation_record &r)
+{
+    if (m_mo_gen_cb) {
+        m_mo_gen_cb(ctx, r);
     }
 }
 

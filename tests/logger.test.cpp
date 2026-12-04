@@ -35,12 +35,31 @@ see https://www.gnu.org/licenses/. */
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <pagmo/algorithm.hpp>
+#include <pagmo/algorithms/bee_colony.hpp>
+#include <pagmo/algorithms/compass_search.hpp>
+#include <pagmo/algorithms/cstrs_self_adaptive.hpp>
 #include <pagmo/algorithms/de.hpp>
+#include <pagmo/algorithms/de1220.hpp>
+#include <pagmo/algorithms/gaco.hpp>
+#include <pagmo/algorithms/gwo.hpp>
+#include <pagmo/algorithms/ihs.hpp>
+#include <pagmo/algorithms/maco.hpp>
+#include <pagmo/algorithms/mbh.hpp>
+#include <pagmo/algorithms/moead.hpp>
+#include <pagmo/algorithms/moead_gen.hpp>
+#include <pagmo/algorithms/nsga2.hpp>
+#include <pagmo/algorithms/nspso.hpp>
 #include <pagmo/algorithms/null_algorithm.hpp>
 #include <pagmo/algorithms/pso.hpp>
+#include <pagmo/algorithms/pso_gen.hpp>
+#include <pagmo/algorithms/sade.hpp>
+#include <pagmo/algorithms/sea.hpp>
+#include <pagmo/algorithms/sga.hpp>
+#include <pagmo/algorithms/simulated_annealing.hpp>
 #include <pagmo/archipelago.hpp>
 #include <pagmo/config.hpp>
 #include <pagmo/exceptions.hpp>
@@ -51,13 +70,20 @@ see https://www.gnu.org/licenses/. */
 #include <pagmo/loggers/null_logger.hpp>
 #include <pagmo/loggers/stream_logger.hpp>
 #include <pagmo/population.hpp>
+#include <pagmo/problems/cec2006.hpp>
 #include <pagmo/problems/rosenbrock.hpp>
+#include <pagmo/problems/zdt.hpp>
 #include <pagmo/s11n.hpp>
 #include <pagmo/threading.hpp>
 #include <pagmo/topologies/ring.hpp>
 
 #if defined(PAGMO_WITH_EIGEN3)
 #include <pagmo/algorithms/cmaes.hpp>
+#include <pagmo/algorithms/xnes.hpp>
+#endif
+
+#if defined(PAGMO_WITH_NLOPT)
+#include <pagmo/algorithms/nlopt.hpp>
 #endif
 
 using namespace pagmo;
@@ -73,21 +99,31 @@ struct minimal_udl {
 struct not_a_udl {
 };
 
-// UDL counting the evolve begin/end events.
+// UDL counting events and checking that generation numbers increase.
 struct counting_udl {
     void on_evolve_begin(const logger_context &, const population &)
     {
         ++n_begin;
     }
-    void on_generation(const logger_context &, const generation_record &)
+    void on_generation(const logger_context &, const generation_record &r)
     {
         ++n_gen;
+        monotonic = monotonic && r.gen > last_gen && !r.champion_f.empty() && !r.champion_x.empty();
+        last_gen = r.gen;
+    }
+    void on_mo_generation(const logger_context &, const mo_generation_record &r)
+    {
+        ++n_mo_gen;
+        monotonic = monotonic && r.gen > last_gen && !r.ideal_point.empty();
+        last_gen = r.gen;
     }
     void on_evolve_end(const logger_context &, const population &)
     {
         ++n_end;
     }
-    int n_begin = 0, n_gen = 0, n_end = 0;
+    int n_begin = 0, n_gen = 0, n_mo_gen = 0, n_end = 0;
+    unsigned long long last_gen = 0;
+    bool monotonic = true;
 };
 
 buffer_logger get_buffer(const algorithm &algo)
@@ -310,4 +346,100 @@ TEST(logger_test, stream_logger_output)
     EXPECT_NE(out.find("gen: 3 |"), std::string::npos);
     EXPECT_EQ(out.find("gen: 2 |"), std::string::npos);
     EXPECT_NE(out.find("dx: "), std::string::npos);
+}
+
+TEST(logger_test, stream_logger_cerr_target)
+{
+    population pop{rosenbrock{4u}, 20u, 23u};
+    algorithm algo{de{2u, 0.8, 0.9, 2u, 0., 0., 23u}};
+    algo.set_verbosity(1u);
+    algo.set_logger(logger{stream_logger{1u, stream_logger::target::cerr}});
+
+    std::ostringstream out_sink, err_sink;
+    auto *old_out = std::cout.rdbuf(out_sink.rdbuf());
+    auto *old_err = std::cerr.rdbuf(err_sink.rdbuf());
+    algo.evolve(pop);
+    std::cout.rdbuf(old_out);
+    std::cerr.rdbuf(old_err);
+
+    // Verbosity output stays on stdout, logger output goes to stderr.
+    EXPECT_EQ(out_sink.str().find("gen: 1 |"), std::string::npos);
+    EXPECT_NE(out_sink.str().find("Fevals:"), std::string::npos);
+    EXPECT_NE(err_sink.str().find("gen: 1 |"), std::string::npos);
+    EXPECT_NE(err_sink.str().find("gen: 2 |"), std::string::npos);
+}
+
+TEST(logger_test, all_algorithms_emit_records)
+{
+    const problem so{rosenbrock{4u}};
+    const problem mo{zdt{1u, 10u}};
+    const problem constrained{cec2006{1u}};
+
+    // (algorithm, problem, multi-objective?)
+    std::vector<std::tuple<algorithm, problem, bool>> cases{
+        {algorithm{bee_colony{5u}}, so, false},
+        {algorithm{compass_search{500u}}, so, false},
+        {algorithm{cstrs_self_adaptive{3u, de{5u}}}, constrained, false},
+        {algorithm{de1220{5u}}, so, false},
+        {algorithm{gaco{5u}}, so, false},
+        {algorithm{gwo{5u}}, so, false},
+        {algorithm{ihs{50u}}, so, false},
+        {algorithm{ihs{50u}}, mo, true},
+        {algorithm{maco{5u}}, mo, true},
+        {algorithm{mbh{compass_search{100u}, 3u, 0.05}}, so, false},
+        {algorithm{moead{5u}}, mo, true},
+        {algorithm{moead_gen{5u}}, mo, true},
+        {algorithm{nsga2{5u}}, mo, true},
+        {algorithm{nspso{5u}}, mo, true},
+        {algorithm{pso_gen{5u}}, so, false},
+        {algorithm{sade{5u}}, so, false},
+        {algorithm{sea{5u}}, so, false},
+        {algorithm{sga{5u}}, so, false},
+        {algorithm{simulated_annealing{}}, so, false},
+#if defined(PAGMO_WITH_EIGEN3)
+        {algorithm{xnes{5u}}, so, false},
+#endif
+    };
+#if defined(PAGMO_WITH_NLOPT)
+    {
+        nlopt nl{"neldermead"};
+        nl.set_maxeval(200);
+        cases.emplace_back(algorithm{nl}, so, false);
+    }
+#endif
+
+    for (auto &[algo, prob, is_mo] : cases) {
+        SCOPED_TRACE(algo.get_name());
+        ASSERT_TRUE(algo.has_set_logger());
+        algo.set_logger(logger{counting_udl{}});
+        population pop{prob, 64u, 23u};
+        pop = algo.evolve(pop);
+
+        const auto l = algo.get_logger();
+        const auto *c = l.extract<counting_udl>();
+        EXPECT_EQ(c->n_begin, 1);
+        EXPECT_EQ(c->n_end, 1);
+        EXPECT_TRUE(c->monotonic);
+        if (is_mo) {
+            EXPECT_GT(c->n_mo_gen, 0);
+            EXPECT_EQ(c->n_gen, 0);
+        } else {
+            EXPECT_GT(c->n_gen, 0);
+            EXPECT_EQ(c->n_mo_gen, 0);
+        }
+    }
+}
+
+TEST(logger_test, buffer_logger_mo_records)
+{
+    population pop{zdt{1u, 10u}, 64u, 23u};
+    algorithm algo{nsga2{6u, 0.95, 10., 0.01, 50., 23u}};
+    algo.set_logger(logger{buffer_logger{2u}});
+    pop = algo.evolve(pop);
+
+    const auto buf = get_buffer(algo);
+    EXPECT_TRUE(buf.get_generations().empty());
+    ASSERT_EQ(buf.get_mo_generations().size(), 3u);
+    EXPECT_EQ(buf.get_mo_generations()[1].gen, 3u);
+    EXPECT_EQ(buf.get_mo_generations()[1].ideal_point.size(), 2u);
 }

@@ -31,10 +31,12 @@ see https://www.gnu.org/licenses/. */
 
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <pagmo/algorithm.hpp>
 #include <pagmo/detail/visibility.hpp>
+#include <pagmo/logger.hpp>
 #include <pagmo/population.hpp>
 #include <pagmo/rng.hpp>
 #include <pagmo/s11n.hpp>
@@ -197,6 +199,25 @@ public:
     {
         return m_log;
     }
+    /// Set the in-run logger.
+    /**
+     * Once every <tt>l.get_interval()</tt> generations, a pagmo::mo_generation_record is emitted with
+     * the current ideal point of the population and the extra quantity ``adf`` (see moead::set_verbosity()).
+     *
+     * @param l the logger.
+     */
+    void set_logger(logger l)
+    {
+        m_logger = std::move(l);
+    }
+    /// Get the in-run logger.
+    /**
+     * @return a reference to the logger.
+     */
+    const logger &get_logger() const
+    {
+        return m_logger;
+    }
 
 private:
     // Object serialization
@@ -206,7 +227,7 @@ private:
     {
 
         detail::archive(ar, m_gen, m_weight_generation, m_decomposition, m_neighbours, m_CR, m_F, m_eta_m, m_realb, m_limit,
-                        m_preserve_diversity, m_e, m_seed, m_verbosity, m_log);
+                        m_preserve_diversity, m_e, m_seed, m_verbosity, m_log, m_logger);
     }
 
     PAGMO_DLL_LOCAL std::vector<population::size_type>
@@ -227,6 +248,7 @@ private:
     unsigned m_seed;
     unsigned m_verbosity;
     mutable log_type m_log;
+    mutable logger m_logger;
 };
 
 } // namespace pagmo

@@ -145,9 +145,13 @@ population mbh::evolve(population pop) const
 
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
     // mbh main loop
     unsigned i = 0u;
+    // 1-based counter of the outer iterations (unlike i, it is never reset)
+    unsigned long long iter = 0u;
     while (i < m_stop) {
+        ++iter;
         // 1 - We make a copy of the current population
         population pop_old(pop);
         // 2 - We perturb the current population (NP funevals are made here)
@@ -172,14 +176,9 @@ population mbh::evolve(population pop) const
             }
         }
         // 5 - We log to screen
-        if (m_verbosity > 0u) {
-            // Prints a log line after each call to the inner algorithm
-            // 1 - Every 50 lines print the column names
-            if (count % 50u == 1u) {
-                pagmo::print("\n", std::setw(7), "Fevals:", std::setw(15), "Best:", std::setw(15), "Violated:", std::setw(15),
-                      "Viol. Norm:", std::setw(15), "Trial:", '\n');
-            }
-            // 2 - Print
+        const bool verbosity_due = m_verbosity > 0u;
+        const bool logger_due = m_logger.should_log(iter);
+        if (verbosity_due || logger_due) {
             auto cur_best_f = pop.get_f()[pop.best_idx()];
             auto c1eq = detail::test_eq_constraints(cur_best_f.data() + 1, cur_best_f.data() + 1 + nec,
                                                     prob.get_c_tol().data());
@@ -187,18 +186,35 @@ population mbh::evolve(population pop) const
                 cur_best_f.data() + 1 + nec, cur_best_f.data() + cur_best_f.size(), prob.get_c_tol().data() + nec);
             auto n = prob.get_nc() - c1eq.first - c1ineq.first;
             auto l = c1eq.second + c1ineq.second;
-            pagmo::print(std::setw(7), prob.get_fevals() - fevals0, std::setw(15), cur_best_f[0], std::setw(15), n,
-                  std::setw(15), l, std::setw(15), i);
-            if (!prob.feasibility_f(pop.get_f()[pop.best_idx()])) {
-                std::cout << " i";
+            if (verbosity_due) {
+                // Prints a log line after each call to the inner algorithm
+                // 1 - Every 50 lines print the column names
+                if (count % 50u == 1u) {
+                    pagmo::print("\n", std::setw(7), "Fevals:", std::setw(15), "Best:", std::setw(15), "Violated:", std::setw(15),
+                          "Viol. Norm:", std::setw(15), "Trial:", '\n');
+                }
+                // 2 - Print
+                pagmo::print(std::setw(7), prob.get_fevals() - fevals0, std::setw(15), cur_best_f[0], std::setw(15), n,
+                      std::setw(15), l, std::setw(15), i);
+                if (!prob.feasibility_f(pop.get_f()[pop.best_idx()])) {
+                    std::cout << " i";
+                }
+                ++count;
+                std::cout << std::endl; // we flush here as we want the user to read in real time ...
+                // Logs
+                m_log.emplace_back(prob.get_fevals() - fevals0, cur_best_f[0], n, l, i);
             }
-            ++count;
-            std::cout << std::endl; // we flush here as we want the user to read in real time ...
-            // Logs
-            m_log.emplace_back(prob.get_fevals() - fevals0, cur_best_f[0], n, l, i);
+            if (logger_due) {
+                const named_value extra[] = {{"violated", static_cast<double>(n)},
+                                             {"viol_norm", static_cast<double>(l)},
+                                             {"trial", static_cast<double>(i)}};
+                m_logger.on_generation(
+                    {iter, prob.get_fevals() - fevals0, cur_best_f, pop.get_x()[pop.best_idx()], extra});
+            }
         }
     }
     // We extract chromosomes and fitnesses
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

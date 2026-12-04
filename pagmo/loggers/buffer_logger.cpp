@@ -72,6 +72,26 @@ void buffer_logger::on_generation(const logger_context &, const generation_recor
     m_generations.push_back(std::move(e));
 }
 
+void buffer_logger::on_mo_generation(const logger_context &, const mo_generation_record &r)
+{
+    if (m_mo_extra_names.empty() && !r.extra.empty()) {
+        m_mo_extra_names.reserve(r.extra.size());
+        for (const auto &nv : r.extra) {
+            m_mo_extra_names.emplace_back(nv.name);
+        }
+    }
+
+    mo_generation_entry e;
+    e.gen = r.gen;
+    e.fevals = r.fevals;
+    e.ideal_point.assign(r.ideal_point.begin(), r.ideal_point.end());
+    e.extra.reserve(r.extra.size());
+    for (const auto &nv : r.extra) {
+        e.extra.push_back(nv.value);
+    }
+    m_mo_generations.push_back(std::move(e));
+}
+
 void buffer_logger::on_migration(const logger_context &, const migration_record &r)
 {
     m_migrations.push_back(migration_entry{r.timestamp, r.id, vector_double(r.x.begin(), r.x.end()),
@@ -82,14 +102,17 @@ void buffer_logger::on_migration(const logger_context &, const migration_record 
 void buffer_logger::clear()
 {
     m_generations.clear();
+    m_mo_generations.clear();
     m_migrations.clear();
     m_extra_names.clear();
+    m_mo_extra_names.clear();
 }
 
 std::string buffer_logger::get_extra_info() const
 {
     return "\tInterval: " + std::to_string(m_interval) + "\n\tStore x: " + (m_store_x ? "true" : "false")
            + "\n\tGeneration entries: " + std::to_string(m_generations.size())
+           + "\n\tMulti-objective generation entries: " + std::to_string(m_mo_generations.size())
            + "\n\tMigration entries: " + std::to_string(m_migrations.size()) + "\n";
 }
 

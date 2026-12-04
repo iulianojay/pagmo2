@@ -192,9 +192,17 @@ Built-in loggers
 
    *#include <pagmo/loggers/stream_logger.hpp>*
 
-   Prints one line per record to ``std::cout``. Each line is written with a single stream operation.
+   Prints one line per record to ``std::cout`` (the default, like :cpp:func:`print()`) or ``std::cerr``.
+   Values are formatted with :cpp:func:`stream()`, so vectors look as they do in :cpp:func:`print()`. Each line
+   is formatted in full and written with a single stream operation. Algorithms' verbosity output
+   (``set_verbosity()``) goes to ``std::cout``; selecting ``target::cerr`` keeps the two apart.
 
-   .. cpp:function:: explicit stream_logger(unsigned interval = 1u)
+   .. cpp:enum-class:: target
+
+      .. cpp:enumerator:: cout
+      .. cpp:enumerator:: cerr
+
+   .. cpp:function:: explicit stream_logger(unsigned interval = 1u, target t = target::cout)
 
 .. cpp:class:: callback_logger
 

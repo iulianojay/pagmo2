@@ -433,6 +433,7 @@ population cstrs_self_adaptive::evolve(population pop) const
 
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
     // cstrs_self_adaptive main loop
 
     // 1 - We create a penalized meta-problem that maintains a pointer to pop and uses it to define and adapt the
@@ -462,8 +463,20 @@ population cstrs_self_adaptive::evolve(population pop) const
             new_pop.set_x(i, pop.get_x()[i]);
         }
         // We log to screen
-        if (m_verbosity > 0u) {
-            if (iter % m_verbosity == 1u || m_verbosity == 1u) {
+        const bool verbosity_due = m_verbosity > 0u && (iter % m_verbosity == 1u || m_verbosity == 1u);
+        const bool logger_due = m_logger.should_log(iter);
+        if (verbosity_due || logger_due) {
+            auto cur_best_idx = pop.best_idx();
+            auto cur_best_f = pop.get_f()[cur_best_idx];
+            auto c1eq = detail::test_eq_constraints(cur_best_f.data() + 1, cur_best_f.data() + 1 + nec,
+                                                    prob.get_c_tol().data());
+            auto c1ineq = detail::test_ineq_constraints(
+                cur_best_f.data() + 1 + nec, cur_best_f.data() + cur_best_f.size(), prob.get_c_tol().data() + nec);
+            auto n = prob.get_nc() - c1eq.first - c1ineq.first;
+            auto l = c1eq.second + c1ineq.second;
+            auto infeas = penalized_udp_ptr->compute_infeasibility(penalized_udp_ptr->m_f_hat_down);
+            auto n_feasible = penalized_udp_ptr->m_n_feasible;
+            if (verbosity_due) {
                 // Prints a log line after each call to the inner algorithm
                 // 1 - Every 50 lines print the column names
                 if (count % 50u == 1u) {
@@ -472,15 +485,6 @@ population cstrs_self_adaptive::evolve(population pop) const
                           "N. Feasible:", '\n');
                 }
                 // 2 - Print
-                auto cur_best_f = pop.get_f()[pop.best_idx()];
-                auto c1eq = detail::test_eq_constraints(cur_best_f.data() + 1, cur_best_f.data() + 1 + nec,
-                                                        prob.get_c_tol().data());
-                auto c1ineq = detail::test_ineq_constraints(
-                    cur_best_f.data() + 1 + nec, cur_best_f.data() + cur_best_f.size(), prob.get_c_tol().data() + nec);
-                auto n = prob.get_nc() - c1eq.first - c1ineq.first;
-                auto l = c1eq.second + c1ineq.second;
-                auto infeas = penalized_udp_ptr->compute_infeasibility(penalized_udp_ptr->m_f_hat_down);
-                auto n_feasible = penalized_udp_ptr->m_n_feasible;
                 pagmo::print(std::setw(7), iter, std::setw(15), prob.get_fevals() - fevals0, std::setw(15), cur_best_f[0],
                       std::setw(15), infeas, std::setw(15), n, std::setw(15), l, std::setw(15), n_feasible);
                 if (!prob.feasibility_f(cur_best_f)) {
@@ -490,6 +494,14 @@ population cstrs_self_adaptive::evolve(population pop) const
                 std::cout << std::endl; // we flush here as we want the user to read in real time ...
                 // Logs
                 m_log.emplace_back(iter, prob.get_fevals() - fevals0, cur_best_f[0], infeas, n, l, n_feasible);
+            }
+            if (logger_due) {
+                const named_value extra[] = {{"infeasibility", infeas},
+                                             {"violated", static_cast<double>(n)},
+                                             {"viol_norm", static_cast<double>(l)},
+                                             {"n_feasible", static_cast<double>(n_feasible)}};
+                m_logger.on_generation(
+                    {iter, prob.get_fevals() - fevals0, cur_best_f, pop.get_x()[cur_best_idx], extra});
             }
         }
         // We call the evolution on the unconstrained population (here is where fevals will increase)
@@ -504,6 +516,7 @@ population cstrs_self_adaptive::evolve(population pop) const
         }
         pop.set_xf(worst_idx, best_x, best_f);
     }
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

@@ -106,6 +106,7 @@ population ihs::evolve(population pop) const
 
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
 
     vector_double lu_diff(dim);
     for (decltype(dim) i = 0u; i < dim; ++i) {
@@ -197,13 +198,14 @@ population ihs::evolve(population pop) const
         }
 
         // 6 - Logs and prints (verbosity modes > 1: a line is added every m_verbosity generations)
-        if (m_verbosity > 0u) {
-            // Every m_verbosity generations print a log line
-            if (gen % m_verbosity == 1u || m_verbosity == 1u) {
-                log_a_line(pop, count, fevals0, ppar_cur, bw_cur);
-            }
+        // Every m_verbosity generations print a log line
+        const bool verbosity_due = m_verbosity > 0u && (gen % m_verbosity == 1u || m_verbosity == 1u);
+        const bool logger_due = m_logger.should_log(gen);
+        if (verbosity_due || logger_due) {
+            log_a_line(pop, count, fevals0, ppar_cur, bw_cur, gen, verbosity_due, logger_due);
         }
     }
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 
@@ -239,7 +241,7 @@ std::string ihs::get_extra_info() const
 
 // logging is complex fir ihs as the algorithm is an "any-problem" wannabe
 void ihs::log_a_line(const population &pop, unsigned &count, unsigned long long fevals0, double ppar_cur,
-                     double bw_cur) const
+                     double bw_cur, unsigned long long gen, bool verbosity_due, bool logger_due) const
 {
     const auto &prob = pop.get_problem();
     auto dim = prob.get_nx();
@@ -278,6 +280,29 @@ void ihs::log_a_line(const population &pop, unsigned &count, unsigned long long 
         n = 0;
         l = 0;
         ideal_point = ideal(pop.get_f());
+    }
+
+    if (logger_due) {
+        const auto feval_count = prob.get_fevals() - fevals0;
+        if (prob.get_nobj() == 1u) {
+            const auto champ_f = pop.champion_f();
+            const auto champ_x = pop.champion_x();
+            const named_value extra[] = {{"ppar", ppar_cur},
+                                         {"bw", bw_cur},
+                                         {"dx", dx},
+                                         {"df", df},
+                                         {"violated", static_cast<double>(n)},
+                                         {"viol_norm", l}};
+            m_logger.on_generation({gen, feval_count, champ_f, champ_x, extra});
+        } else {
+            // dx, df and the constraint columns are not defined in the multi-objective case
+            const named_value extra[] = {{"ppar", ppar_cur}, {"bw", bw_cur}};
+            m_logger.on_mo_generation({gen, feval_count, ideal_point, extra});
+        }
+    }
+
+    if (!verbosity_due) {
+        return;
     }
 
     // Every 50 lines print the column names (fevals, ppar, bw, dx, df, n. constraints violated, violation norm,

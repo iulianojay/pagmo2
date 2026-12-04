@@ -141,6 +141,7 @@ population xnes::evolve(population pop) const
 
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
 
     // -------------------------------------------------------//
     // HERE WE PREPARE AND DEFINE VARIOUS PARAMETERS          //
@@ -246,20 +247,30 @@ population xnes::evolve(population pop) const
         // 2 - Check the exit conditions and logs
         // Exit condition on xtol
         {
-            if ((A * z[0]).norm() < m_xtol) {
-                if (m_verbosity > 0u) {
-                    std::cout << "Exit condition -- xtol < " << m_xtol << std::endl;
-                }
-                return pop;
-            }
-            // Exit condition on ftol
+            const double delta_x = (A * z[0]).norm();
             auto idx_b = pop.best_idx();
             auto idx_w = pop.worst_idx();
             double delta_f = std::abs(pop.get_f()[idx_b][0] - pop.get_f()[idx_w][0]);
+
+            if (m_logger.should_log(gen)) {
+                const named_value extra[] = {{"dx", delta_x}, {"df", delta_f}, {"sigma", sigma}};
+                m_logger.on_generation(
+                    {gen, prob.get_fevals() - fevals0, pop.get_f()[idx_b], pop.get_x()[idx_b], extra});
+            }
+
+            if (delta_x < m_xtol) {
+                if (m_verbosity > 0u) {
+                    std::cout << "Exit condition -- xtol < " << m_xtol << std::endl;
+                }
+                m_logger.on_evolve_end(pop);
+                return pop;
+            }
+            // Exit condition on ftol
             if (delta_f < m_ftol) {
                 if (m_verbosity) {
                     std::cout << "Exit condition -- ftol < " << m_ftol << std::endl;
                 }
+                m_logger.on_evolve_end(pop);
                 return pop;
             }
         }
@@ -313,6 +324,7 @@ population xnes::evolve(population pop) const
     if (m_verbosity) {
         std::cout << "Exit condition -- generations = " << m_gen << std::endl;
     }
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

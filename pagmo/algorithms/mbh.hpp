@@ -40,6 +40,7 @@ see https://www.gnu.org/licenses/. */
 #include <pagmo/concepts.hpp>
 #include <pagmo/detail/pagmo.fwd.hpp>
 #include <pagmo/detail/visibility.hpp>
+#include <pagmo/logger.hpp>
 #include <pagmo/population.hpp>
 #include <pagmo/rng.hpp>
 #include <pagmo/s11n.hpp>
@@ -269,6 +270,29 @@ public:
     {
         return m_log;
     }
+    /// Set the in-run logger.
+    /**
+     * Once every <tt>l.get_interval()</tt> outer iterations (i.e., calls to the inner algorithm, counted from 1
+     * and never reset), a pagmo::generation_record is emitted with the best individual of the current population
+     * and the extra quantities ``violated``, ``viol_norm`` and ``trial`` (see mbh::set_verbosity()).
+     *
+     * Only the outer MBH loop is logged: the logger is not propagated to the inner algorithm. To log the inner
+     * algorithm too, set a logger on the inner pagmo::algorithm before constructing mbh.
+     *
+     * @param l the logger.
+     */
+    void set_logger(logger l)
+    {
+        m_logger = std::move(l);
+    }
+    /// Get the in-run logger.
+    /**
+     * @return a reference to the logger.
+     */
+    const logger &get_logger() const
+    {
+        return m_logger;
+    }
     /// Algorithm name.
     /**
      * @return a string containing the algorithm name.
@@ -287,7 +311,7 @@ private:
     void serialize(Archive &ar)
     {
 
-        detail::archive(ar, m_algorithm, m_stop, m_perturb, m_e, m_seed, m_verbosity, m_log);
+        detail::archive(ar, m_algorithm, m_stop, m_perturb, m_e, m_seed, m_verbosity, m_log, m_logger);
     }
 
     algorithm m_algorithm;
@@ -297,6 +321,7 @@ private:
     unsigned m_seed;
     unsigned m_verbosity;
     mutable log_type m_log;
+    mutable logger m_logger;
 };
 
 } // namespace pagmo

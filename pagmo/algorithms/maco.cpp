@@ -147,6 +147,7 @@ population maco::evolve(population pop) const
 
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
 
     // Main ACO loop over generations:
     for (decltype(m_gen) gen = 1u; gen <= m_gen; ++gen) {
@@ -308,6 +309,7 @@ population maco::evolve(population pop) const
             if (m_verbosity > 0) {
                 std::cout << "max number of evalstop exceeded" << std::endl;
             }
+            m_logger.on_evolve_end(pop);
             return pop;
         }
 
@@ -454,6 +456,9 @@ population maco::evolve(population pop) const
                 }
             }
         }
+        if (m_logger.should_log(gen)) {
+            m_logger.on_mo_generation({gen, prob.get_fevals() - fevals0, ideal_point_sol_arch, {}});
+        }
 
         // 3 - compute pheromone values
         pheromone_computation(gen, prob_cumulative, omega, sigma, pop, sol_archive);
@@ -525,6 +530,7 @@ population maco::evolve(population pop) const
         }
         pop.set_xf(i, ant, ftns);
     }
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

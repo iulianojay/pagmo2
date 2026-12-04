@@ -85,6 +85,7 @@ population sea::evolve(population pop) const
 
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
 
     // Main loop
     // 1 - Compute the best and worst individual (index)
@@ -152,7 +153,13 @@ population sea::evolve(population pop) const
                 m_log.emplace_back(i, prob.get_fevals() - fevals0, pop.get_f()[best_idx][0], improvement, mut);
             }
         }
+        if (m_logger.should_log(i)) {
+            const named_value extra[] = {{"improvement", improvement}, {"mutations", static_cast<double>(mut)}};
+            m_logger.on_generation(
+                {i, prob.get_fevals() - fevals0, pop.get_f()[best_idx], pop.get_x()[best_idx], extra});
+        }
     }
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

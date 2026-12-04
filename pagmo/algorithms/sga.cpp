@@ -260,6 +260,7 @@ population sga::evolve(population pop) const
 
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
 
     double improvement; // stores the difference in fitness between parents and offsprings
     std::uniform_int_distribution<unsigned> urng;
@@ -288,7 +289,8 @@ population sga::evolve(population pop) const
             FNEW[j] = prob.fitness(XNEW[j]);
         }
         // 6 - Logs and prints
-        if (m_verbosity > 0u) {
+        const bool logger_due = m_logger.should_log(i);
+        if (m_verbosity > 0u || logger_due) {
             double bestf = std::numeric_limits<double>::max();
             for (decltype(NP) j = 0u; j < NP; ++j) {
                 if (FNEW[j][0] < bestf) bestf = FNEW[j][0];
@@ -296,7 +298,8 @@ population sga::evolve(population pop) const
             improvement = pop.get_f()[pop.best_idx()][0] - bestf;
             // (verbosity modes = 1: a line is added at each improvement
             // (verbosity modes > 1: a line is added every m_verbosity generations)
-            if (((i % m_verbosity == 1u) && (m_verbosity > 1u)) || ((improvement > 0) && (m_verbosity == 1u))) {
+            if (m_verbosity > 0u
+                && (((i % m_verbosity == 1u) && (m_verbosity > 1u)) || ((improvement > 0) && (m_verbosity == 1u)))) {
 
                 // Every 50 lines print the column names
                 if (count % 50u == 1u) {
@@ -308,6 +311,12 @@ population sga::evolve(population pop) const
                 ++count;
                 // Logs
                 m_log.emplace_back(i, prob.get_fevals() - fevals0, pop.get_f()[pop.best_idx()][0], improvement);
+            }
+            if (logger_due) {
+                const auto best_idx = pop.best_idx();
+                const named_value extra[] = {{"improvement", improvement}};
+                m_logger.on_generation(
+                    {i, prob.get_fevals() - fevals0, pop.get_f()[best_idx], pop.get_x()[best_idx], extra});
             }
         }
         // 7 - And insert the best into pop
@@ -326,6 +335,7 @@ population sga::evolve(population pop) const
             pop.set_xf(j, XNEW[best_idxs[j]], FNEW[best_idxs[j]]);
         }
     }
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

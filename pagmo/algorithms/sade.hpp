@@ -31,10 +31,12 @@ see https://www.gnu.org/licenses/. */
 
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <pagmo/algorithm.hpp>
 #include <pagmo/detail/visibility.hpp>
+#include <pagmo/logger.hpp>
 #include <pagmo/population.hpp>
 #include <pagmo/rng.hpp>
 #include <pagmo/s11n.hpp>
@@ -230,6 +232,25 @@ public:
     {
         return m_log;
     }
+    /// Set the in-run logger.
+    /**
+     * Once every <tt>l.get_interval()</tt> generations, a pagmo::generation_record is emitted with
+     * the current champion and the extra quantities ``f``, ``cr``, ``dx`` and ``df`` (see sade::set_verbosity()).
+     *
+     * @param l the logger.
+     */
+    void set_logger(logger l)
+    {
+        m_logger = std::move(l);
+    }
+    /// Get the in-run logger.
+    /**
+     * @return a reference to the logger.
+     */
+    const logger &get_logger() const
+    {
+        return m_logger;
+    }
 
 private:
     // Object serialization
@@ -239,7 +260,7 @@ private:
     {
 
         detail::archive(ar, m_gen, m_F, m_CR, m_variant, m_variant_adptv, m_Ftol, m_xtol, m_memory, m_e, m_seed,
-                        m_verbosity, m_log);
+                        m_verbosity, m_log, m_logger);
     }
 
     unsigned m_gen;
@@ -254,6 +275,7 @@ private:
     unsigned m_seed;
     unsigned m_verbosity;
     mutable log_type m_log;
+    mutable logger m_logger;
 };
 
 } // namespace pagmo

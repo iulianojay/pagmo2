@@ -109,6 +109,7 @@ population compass_search::evolve(population pop) const
 
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
 
     // We init the starting point
     auto sel_xf = select_individual(pop);
@@ -119,8 +120,11 @@ population compass_search::evolve(population pop) const
     unsigned fevals = 0u;
 
     double newrange = m_start_range;
+    // Counts the iterations of the main loop, used by the logger
+    unsigned long long n_iter = 0u;
 
     while (newrange > m_stop_range && fevals <= m_max_fevals) {
+        ++n_iter;
         flag = false;
         for (decltype(dim) i = 0u; i < dim; i++) {
             auto x_trial = cur_best_x;
@@ -157,26 +161,33 @@ population compass_search::evolve(population pop) const
         }
 
         // Logs and prints (verbosity modes > 1: a line is added every m_verbosity generations)
-        if (m_verbosity > 0u) {
+        const bool logger_due = m_logger.should_log(n_iter);
+        if (m_verbosity > 0u || logger_due) {
             // Prints a log line if a new best is found or the range has been decreased
-
-            // 1 - Every 50 lines print the column names
-            if (count % 50u == 1u) {
-                pagmo::print("\n", std::setw(7), "Fevals:", std::setw(15), "Best:", std::setw(15), "Violated:", std::setw(15),
-                      "Viol. Norm:", std::setw(15), "Range:", '\n');
-            }
-            // 2 - Print
             auto c1eq = detail::test_eq_constraints(cur_best_f.data() + 1, cur_best_f.data() + 1 + neq,
                                                     prob.get_c_tol().data());
             auto c1ineq = detail::test_ineq_constraints(
                 cur_best_f.data() + 1 + neq, cur_best_f.data() + cur_best_f.size(), prob.get_c_tol().data() + neq);
             auto n = prob.get_nc() - c1eq.first - c1ineq.first;
             auto l = c1eq.second + c1ineq.second;
-            pagmo::print(std::setw(7), prob.get_fevals() - fevals0, std::setw(15), cur_best_f[0], std::setw(15), n,
-                  std::setw(15), l, std::setw(15), newrange, '\n');
-            ++count;
-            // Logs
-            m_log.emplace_back(prob.get_fevals() - fevals0, cur_best_f[0], n, l, newrange);
+            if (m_verbosity > 0u) {
+                // 1 - Every 50 lines print the column names
+                if (count % 50u == 1u) {
+                    pagmo::print("\n", std::setw(7), "Fevals:", std::setw(15), "Best:", std::setw(15), "Violated:", std::setw(15),
+                          "Viol. Norm:", std::setw(15), "Range:", '\n');
+                }
+                // 2 - Print
+                pagmo::print(std::setw(7), prob.get_fevals() - fevals0, std::setw(15), cur_best_f[0], std::setw(15), n,
+                      std::setw(15), l, std::setw(15), newrange, '\n');
+                ++count;
+                // Logs
+                m_log.emplace_back(prob.get_fevals() - fevals0, cur_best_f[0], n, l, newrange);
+            }
+            if (logger_due) {
+                const named_value extra[]
+                    = {{"violated", static_cast<double>(n)}, {"viol_norm", l}, {"range", newrange}};
+                m_logger.on_generation({n_iter, prob.get_fevals() - fevals0, cur_best_f, cur_best_x, extra});
+            }
         }
     } // end while
 
@@ -190,6 +201,7 @@ population compass_search::evolve(population pop) const
 
     // Force the current best into the original population
     replace_individual(pop, cur_best_x, cur_best_f);
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

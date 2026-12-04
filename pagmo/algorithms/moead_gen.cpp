@@ -154,6 +154,7 @@ population moead_gen::evolve(population pop) const
 
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
 
     // Setting up necessary quantities------------------------------------------------------------------------------
     // Random distributions
@@ -175,14 +176,15 @@ population moead_gen::evolve(population pop) const
     for (decltype(m_gen) gen = 1u; gen <= m_gen; ++gen) {
         // 0 - Logs and prints (verbosity modes > 1: a line is added every m_verbosity generations)
 
-        if (m_verbosity > 0u) {
-            // Every m_verbosity generations print a log line
-            if (gen % m_verbosity == 1u || m_verbosity == 1u) {
-                // We compute the average decomposed fitness (ADF)
-                auto adf = 0.;
-                for (decltype(pop.size()) i = 0u; i < pop.size(); ++i) {
-                    adf += decompose_objectives(pop.get_f()[i], weights[i], ideal_point, m_decomposition)[0];
-                }
+        const bool verbosity_due = m_verbosity > 0u && (gen % m_verbosity == 1u || m_verbosity == 1u);
+        const bool logger_due = m_logger.should_log(gen);
+        if (verbosity_due || logger_due) {
+            // We compute the average decomposed fitness (ADF)
+            auto adf = 0.;
+            for (decltype(pop.size()) i = 0u; i < pop.size(); ++i) {
+                adf += decompose_objectives(pop.get_f()[i], weights[i], ideal_point, m_decomposition)[0];
+            }
+            if (verbosity_due) {
                 // Every 50 lines print the column names
                 if (count % 50u == 1u) {
                     pagmo::print("\n", std::setw(7), "Gen:", std::setw(15), "Fevals:", std::setw(15), "ADF:");
@@ -206,6 +208,10 @@ population moead_gen::evolve(population pop) const
                 ++count;
                 // Logs
                 m_log.emplace_back(gen, prob.get_fevals() - fevals0, adf, ideal_point);
+            }
+            if (logger_due) {
+                const named_value extra[] = {{"adf", adf}};
+                m_logger.on_mo_generation({gen, prob.get_fevals() - fevals0, ideal_point, extra});
             }
         }
         // 1 - Shuffle the population indexes
@@ -341,6 +347,7 @@ population moead_gen::evolve(population pop) const
             }
         }
     }
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

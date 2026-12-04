@@ -135,6 +135,23 @@ struct generation_record {
     std::span<const named_value> extra;
 };
 
+/// A per-generation logging record emitted by multi-objective algorithms.
+/**
+ * Multi-objective algorithms have no single champion, so they emit this record (via the logger's
+ * <tt>%on_mo_generation()</tt> method) instead of pagmo::generation_record. The spans are non-owning
+ * views valid only for the duration of the call.
+ */
+struct mo_generation_record {
+    /// Generation number (1-based).
+    unsigned long long gen;
+    /// Number of fitness evaluations performed since the beginning of the current evolution.
+    unsigned long long fevals;
+    /// Ideal point of the current population (or archive, for archive-based algorithms).
+    std::span<const double> ideal_point;
+    /// Algorithm-specific values.
+    std::span<const named_value> extra;
+};
+
 /// A logging record describing a single migrant accepted into an island.
 /**
  * The spans are non-owning views valid only for the duration of the call to the logger's
@@ -171,6 +188,12 @@ concept HasOnEvolveBegin = requires(T &t, const logger_context &ctx, const popul
 template <typename T>
 concept HasOnEvolveEnd = requires(T &t, const logger_context &ctx, const population &pop) {
     { t.on_evolve_end(ctx, pop) } -> std::same_as<void>;
+};
+
+/// Detect the optional \p on_mo_generation() method.
+template <typename T>
+concept HasOnMoGeneration = requires(T &t, const logger_context &ctx, const mo_generation_record &r) {
+    { t.on_mo_generation(ctx, r) } -> std::same_as<void>;
 };
 
 /// Detect the optional \p on_migration() method.
@@ -217,6 +240,7 @@ struct PAGMO_DLL_PUBLIC_INLINE_CLASS logger_inner_base {
     virtual void on_evolve_begin(const logger_context &, const population &) = 0;
     virtual void on_generation(const logger_context &, const generation_record &) = 0;
     virtual void on_evolve_end(const logger_context &, const population &) = 0;
+    virtual void on_mo_generation(const logger_context &, const mo_generation_record &) = 0;
     virtual void on_migration(const logger_context &, const migration_record &) = 0;
     virtual unsigned get_interval() const = 0;
     virtual std::string get_name() const = 0;
@@ -266,6 +290,12 @@ struct PAGMO_DLL_PUBLIC_INLINE_CLASS logger_inner final : logger_inner_base {
     {
         if constexpr (HasOnEvolveEnd<T>) {
             m_value.on_evolve_end(ctx, pop);
+        }
+    }
+    void on_mo_generation(const logger_context &ctx, const mo_generation_record &r) final
+    {
+        if constexpr (HasOnMoGeneration<T>) {
+            m_value.on_mo_generation(ctx, r);
         }
     }
     void on_migration(const logger_context &ctx, const migration_record &r) final
@@ -343,7 +373,9 @@ concept LoggerGenericCtorEnabler
 /// Logger class.
 /**
  * This class represents a sink for in-run logging events emitted by algorithms (one record every
- * <tt>get_interval()</tt> generations) and islands (one record per accepted migrant).
+ * <tt>get_interval()</tt> generations or iterations) and islands (one record per accepted migrant).
+ * Single-objective algorithms emit pagmo::generation_record, multi-objective algorithms emit
+ * pagmo::mo_generation_record.
  *
  * In the same spirit as the other pagmo classes, pagmo::logger type-erases a **user-defined logger**
  * (UDL), which must implement at least the following method:
@@ -355,6 +387,7 @@ concept LoggerGenericCtorEnabler
  * @code{.unparsed}
  * void on_evolve_begin(const logger_context &, const population &);
  * void on_evolve_end(const logger_context &, const population &);
+ * void on_mo_generation(const logger_context &, const mo_generation_record &);
  * void on_migration(const logger_context &, const migration_record &);
  * unsigned get_interval() const;      // 0 disables logging, default is 1
  * std::string get_name() const;
@@ -456,6 +489,12 @@ public:
         }
     }
     void on_evolve_end(const population &);
+    void on_mo_generation(const mo_generation_record &r)
+    {
+        if (is_enabled()) {
+            ptr()->on_mo_generation(m_ctx, r);
+        }
+    }
     void on_migration(const migration_record &r)
     {
         if (is_enabled()) {

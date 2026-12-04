@@ -87,6 +87,7 @@ population nspso::evolve(population pop) const
     auto &ub = bounds.second;
     auto swarm_size = pop.size();
     unsigned count_verb = 1u; // regulates the screen output
+    auto fevals0 = prob.get_fevals(); // discount for the fevals already made
 
     // PREAMBLE-------------------------------------------------------------------------------------------------
     // We start by checking that the problem is suitable for this
@@ -114,6 +115,7 @@ population nspso::evolve(population pop) const
     }
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
 
     vector_double dummy_vel(n_x, 0.);           // used for initialisation purposes
     vector_double dummy_fit(prob.get_nf(), 0.); // used for initialisation purposes
@@ -157,11 +159,12 @@ population nspso::evolve(population pop) const
         // count, -the non domination rank
         auto fnds_res = fast_non_dominated_sorting(fit);
         // 0 - Logs and prints (verbosity modes > 1: a line is added every m_verbosity generations)
-        if (m_verbosity > 0u) {
-            // Every m_verbosity generations print a log line
-            if (gen % m_verbosity == 1u || m_verbosity == 1u) {
-                // We compute the ideal point
-                auto ideal_point_verb = ideal(m_best_fit);
+        const bool verbosity_due = m_verbosity > 0u && (gen % m_verbosity == 1u || m_verbosity == 1u);
+        const bool logger_due = m_logger.should_log(gen);
+        if (verbosity_due || logger_due) {
+            // We compute the ideal point
+            auto ideal_point_verb = ideal(m_best_fit);
+            if (verbosity_due) {
                 // Every 50 lines print the column names
                 if (count_verb % 50u == 1u) {
                     pagmo::print("\n", std::setw(7), "Gen:", std::setw(15), "Fevals:");
@@ -185,6 +188,9 @@ population nspso::evolve(population pop) const
                 ++count_verb;
                 // Logs
                 m_log.emplace_back(gen, prob.get_fevals(), ideal_point_verb);
+            }
+            if (logger_due) {
+                m_logger.on_mo_generation({gen, prob.get_fevals() - fevals0, ideal_point_verb, {}});
             }
         }
 
@@ -400,6 +406,7 @@ population nspso::evolve(population pop) const
         }
 
     } // end of main NSPSO loop
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

@@ -30,6 +30,7 @@ see https://www.gnu.org/licenses/. */
 #include <cmath>
 #include <iomanip>
 #include <numeric>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -70,6 +71,7 @@ population gwo::evolve(population pop) const
     const auto &ub = bounds.second;
     auto NP = pop.size(); // number of agent(wolf) equal to population size
     auto count = 1u;      // regulates the screen output
+    auto fevals0 = prob.get_fevals(); // discount for the already made fevals
 
     // PREAMBLE-------------------------------------------------------------------------------------------------
     // We start by checking that the problem is suitable for this
@@ -98,6 +100,7 @@ population gwo::evolve(population pop) const
 
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
 
     // Some vectors used during evolution are declared.
     vector_double a_vector(3); // vector coefficient for encircling prey
@@ -206,9 +209,16 @@ population gwo::evolve(population pop) const
                 m_log.emplace_back(gen, alpha_score, beta_score, delta_score);
             }
         }
+        if (m_logger.should_log(gen)) {
+            // The problem is unconstrained and single-objective, so the alpha score is the full champion fitness.
+            const named_value extra[] = {{"beta", beta_score}, {"delta", delta_score}};
+            m_logger.on_generation({gen, prob.get_fevals() - fevals0, std::span<const double>(&alpha_score, 1u),
+                                    alpha_pos, extra});
+        }
 
     } // end main gmo iterations
 
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

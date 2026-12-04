@@ -98,6 +98,7 @@ population bee_colony::evolve(population pop) const
 
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
 
     // Some vectors used during evolution are declared.
     vector_double newsol(dim); // contains the mutated candidate
@@ -232,7 +233,14 @@ population bee_colony::evolve(population pop) const
                 m_log.emplace_back(gen, prob.get_fevals() - fevals0, pop.champion_f()[0], pop.get_f()[best_idx][0]);
             }
         }
+        if (m_logger.should_log(gen)) {
+            const auto champ_f = pop.champion_f();
+            const auto champ_x = pop.champion_x();
+            const named_value extra[] = {{"current_best", pop.get_f()[pop.best_idx()][0]}};
+            m_logger.on_generation({gen, prob.get_fevals() - fevals0, champ_f, champ_x, extra});
+        }
     }
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

@@ -124,6 +124,7 @@ population simulated_annealing::evolve(population pop) const
 
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
 
     std::uniform_real_distribution<double> drng(0., 1.); // to generate a number in [0, 1)
 
@@ -146,6 +147,8 @@ population simulated_annealing::evolve(population pop) const
     // Stores the number of accepted points for each component
     std::vector<int> acp(dim, 0u);
     double ratio = 0., currentT = m_Ts, probab = 0.;
+    // Counts the iterations of the innermost loop (one fitness evaluation each), used by the logger
+    unsigned long long n_iter = 0u;
 
     // Main SA loops
     for (decltype(m_n_T_adj) jter = 0u; jter < m_n_T_adj; ++jter) {
@@ -154,6 +157,7 @@ population simulated_annealing::evolve(population pop) const
             for (decltype(m_bin_size) kter = 0u; kter < m_bin_size; ++kter) {
                 auto nter = std::uniform_int_distribution<vector_double::size_type>(0u, dim - 1u)(m_e);
                 for (decltype(dim) numb = 0u; numb < dim; ++numb) {
+                    ++n_iter;
                     nter = (nter + 1u) % dim;
                     // We modify the current point by mutating its nter component within the adaptive step
                     auto width = step[nter] * (ub[nter] - lb[nter]);
@@ -185,24 +189,33 @@ population simulated_annealing::evolve(population pop) const
                         }
                     }
                     // 2 - We log to screen
-                    if (m_verbosity > 0u) {
+                    const bool logger_due = m_logger.should_log(n_iter);
+                    if (m_verbosity > 0u || logger_due) {
                         // Prints a log line every m_verbosity fitness evaluations
                         auto fevals_count = prob.get_fevals() - fevals0;
-                        if (fevals_count >= (count - 1u) * m_verbosity) {
-                            // 1 - Every 50 lines print the column names
-                            if (count % 50u == 1u) {
-                                pagmo::print("\n", std::setw(7), "Fevals:", std::setw(15), "Best:", std::setw(15),
-                                      "Current:", std::setw(15), "Mean range:", std::setw(15), "Temperature:", '\n');
-                            }
+                        const bool verbosity_due = m_verbosity > 0u && fevals_count >= (count - 1u) * m_verbosity;
+                        if (verbosity_due || logger_due) {
                             auto avg_range
                                 = std::accumulate(step.begin(), step.end(), 0.) / static_cast<double>(step.size());
-                            // 2 - Print
-                            pagmo::print(std::setw(7), fevals_count, std::setw(15), best_f[0], std::setw(15), fOLD[0],
-                                  std::setw(15), avg_range, std::setw(15), currentT);
-                            ++count;
-                            std::cout << std::endl; // we flush here as we want the user to read in real time ...
-                            // Logs
-                            m_log.emplace_back(fevals_count, best_f[0], fOLD[0], avg_range, currentT);
+                            if (verbosity_due) {
+                                // 1 - Every 50 lines print the column names
+                                if (count % 50u == 1u) {
+                                    pagmo::print("\n", std::setw(7), "Fevals:", std::setw(15), "Best:", std::setw(15),
+                                          "Current:", std::setw(15), "Mean range:", std::setw(15), "Temperature:", '\n');
+                                }
+                                // 2 - Print
+                                pagmo::print(std::setw(7), fevals_count, std::setw(15), best_f[0], std::setw(15), fOLD[0],
+                                      std::setw(15), avg_range, std::setw(15), currentT);
+                                ++count;
+                                std::cout << std::endl; // we flush here as we want the user to read in real time ...
+                                // Logs
+                                m_log.emplace_back(fevals_count, best_f[0], fOLD[0], avg_range, currentT);
+                            }
+                            if (logger_due) {
+                                const named_value extra[]
+                                    = {{"current", fOLD[0]}, {"mean_range", avg_range}, {"temperature", currentT}};
+                                m_logger.on_generation({n_iter, fevals_count, best_f, best_x, extra});
+                            }
                         }
                     }
                 } // end for(nter = 0; ...
@@ -231,6 +244,7 @@ population simulated_annealing::evolve(population pop) const
     if (best_f[0] <= fit0[0]) {
         replace_individual(pop, best_x, best_f);
     }
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

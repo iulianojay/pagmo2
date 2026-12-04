@@ -375,6 +375,10 @@ struct nlopt_obj {
     unsigned m_verbosity;
     unsigned long m_objfun_counter = 0;
     log_type m_log;
+    // The in-run logger (owned by the pagmo::nlopt algorithm) and the
+    // number of fevals at the beginning of the optimisation.
+    logger *m_logger = nullptr;
+    unsigned long long m_fevals0 = 0;
     // This exception pointer will be null, unless
     // an error is raised during the computation of the objfun
     // or constraints. If not null, it will be re-thrown
@@ -455,7 +459,9 @@ double nlopt_objfun_wrapper(unsigned dim, const double *x, double *grad, void *f
         }
 
         // Update the log if requested.
-        if (verb && !(f_count % verb)) {
+        const bool verbosity_due = verb && !(f_count % verb);
+        const bool logger_due = nlo.m_logger && nlo.m_logger->should_log(f_count + 1u);
+        if (verbosity_due || logger_due) {
             // Constraints bits.
             const auto ctol = p.get_c_tol();
             const auto c1eq
@@ -469,16 +475,26 @@ double nlopt_objfun_wrapper(unsigned dim, const double *x, double *grad, void *f
             // Test feasibility.
             const auto feas = p.feasibility_f(fitness);
 
-            if (!(f_count / verb % 50u)) {
-                // Every 50 lines print the column names.
-                pagmo::print("\n", std::setw(10), "objevals:", std::setw(15), "objval:", std::setw(15),
-                      "violated:", std::setw(15), "viol. norm:", '\n');
+            if (verbosity_due) {
+                if (!(f_count / verb % 50u)) {
+                    // Every 50 lines print the column names.
+                    pagmo::print("\n", std::setw(10), "objevals:", std::setw(15), "objval:", std::setw(15),
+                          "violated:", std::setw(15), "viol. norm:", '\n');
+                }
+                // Print to screen the log line.
+                pagmo::print(std::setw(10), f_count + 1u, std::setw(15), fitness[0], std::setw(15), nv, std::setw(15), l,
+                      feas ? "" : " i", '\n');
+                // Record the log.
+                log.emplace_back(f_count + 1u, fitness[0], nv, l, feas);
             }
-            // Print to screen the log line.
-            pagmo::print(std::setw(10), f_count + 1u, std::setw(15), fitness[0], std::setw(15), nv, std::setw(15), l,
-                  feas ? "" : " i", '\n');
-            // Record the log.
-            log.emplace_back(f_count + 1u, fitness[0], nv, l, feas);
+            if (logger_due) {
+                // NOTE: for local solvers gen is the objective function evaluation counter,
+                // and the champion is the current iterate.
+                const named_value extra[] = {{"violated", static_cast<double>(nv)},
+                                             {"viol_norm", static_cast<double>(l)},
+                                             {"feasible", feas ? 1. : 0.}};
+                nlo.m_logger->on_generation({f_count + 1u, p.get_fevals() - nlo.m_fevals0, fitness, dv, extra});
+            }
         }
 
         // Update the counter.
@@ -765,6 +781,7 @@ nlopt::nlopt(const nlopt &other)
       m_sc_stopval(other.m_sc_stopval), m_sc_ftol_rel(other.m_sc_ftol_rel), m_sc_ftol_abs(other.m_sc_ftol_abs),
       m_sc_xtol_rel(other.m_sc_xtol_rel), m_sc_xtol_abs(other.m_sc_xtol_abs), m_sc_maxeval(other.m_sc_maxeval),
       m_sc_maxtime(other.m_sc_maxtime), m_verbosity(other.m_verbosity), m_log(other.m_log),
+      m_logger(other.m_logger),
       m_loc_opt(other.m_loc_opt ? std::make_unique<nlopt>(*other.m_loc_opt) : nullptr)
 {
 }
@@ -840,6 +857,11 @@ population nlopt::evolve(population pop) const
         }
     }
 
+    // Setup the in-run logger.
+    m_logger.on_evolve_begin(pop);
+    no.m_logger = &m_logger;
+    no.m_fevals0 = prob.get_fevals();
+
     // Run the optimisation and store the status returned by NLopt.
     double objval;
     m_last_opt_result = ::nlopt_optimize(no.m_value.get(), initial_guess.data(), &objval);
@@ -864,6 +886,7 @@ population nlopt::evolve(population pop) const
     }
 
     // Return the evolved pop.
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

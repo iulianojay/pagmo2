@@ -36,6 +36,7 @@ see https://www.gnu.org/licenses/. */
 #include <memory>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <nlopt.h>
@@ -43,6 +44,7 @@ see https://www.gnu.org/licenses/. */
 #include <pagmo/algorithm.hpp>
 #include <pagmo/algorithms/not_population_based.hpp>
 #include <pagmo/detail/visibility.hpp>
+#include <pagmo/logger.hpp>
 #include <pagmo/population.hpp>
 #include <pagmo/s11n.hpp>
 #include <pagmo/types.hpp>
@@ -199,6 +201,33 @@ public:
     const log_type &get_log() const
     {
         return m_log;
+    }
+
+    /// Set the in-run logger.
+    /**
+     * NLopt solvers are not organised in generations: the in-run logger is invoked from within the objective
+     * function, and the generation number of the emitted pagmo::generation_record is the (1-based) objective
+     * function evaluation counter (the \p objevals column in nlopt::set_verbosity()). Once every
+     * <tt>l.get_interval()</tt> objective function evaluations, a record is emitted in which the champion is
+     * the **current iterate** (i.e., the decision vector being evaluated and its fitness, which is not necessarily
+     * the best found so far), together with the extra quantities ``violated``, ``viol_norm`` and ``feasible``
+     * (1 if the current iterate is feasible, 0 otherwise).
+     *
+     * The logger is not propagated to the local/subsidiary optimizer, if any.
+     *
+     * @param l the logger.
+     */
+    void set_logger(logger l)
+    {
+        m_logger = std::move(l);
+    }
+    /// Get the in-run logger.
+    /**
+     * @return a reference to the logger.
+     */
+    const logger &get_logger() const
+    {
+        return m_logger;
     }
 
     /// Get the name of the solver that was used to construct this pagmo::nlopt algorithm.
@@ -405,7 +434,7 @@ private:
 
         detail::to_archive(ar, cereal::base_class<not_population_based>(this), m_algo, m_last_opt_result, m_sc_stopval,
                            m_sc_ftol_rel, m_sc_ftol_abs, m_sc_xtol_rel, m_sc_xtol_abs, m_sc_maxeval, m_sc_maxtime,
-                           m_verbosity, m_log);
+                           m_verbosity, m_log, m_logger);
         if (m_loc_opt) {
             detail::to_archive(ar, true, *m_loc_opt);
         } else {
@@ -419,7 +448,7 @@ private:
 
         detail::from_archive(ar, cereal::base_class<not_population_based>(this), m_algo, m_last_opt_result, m_sc_stopval,
                              m_sc_ftol_rel, m_sc_ftol_abs, m_sc_xtol_rel, m_sc_xtol_abs, m_sc_maxeval, m_sc_maxtime,
-                             m_verbosity, m_log);
+                             m_verbosity, m_log, m_logger);
         bool with_local;
         ar(with_local);
         if (with_local) {
@@ -441,6 +470,7 @@ private:
     // Verbosity/log.
     unsigned m_verbosity = 0;
     mutable log_type m_log;
+    mutable logger m_logger;
     // Local/subsidiary optimizer.
     std::unique_ptr<nlopt> m_loc_opt;
 };

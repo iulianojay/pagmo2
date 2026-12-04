@@ -118,6 +118,7 @@ population de1220::evolve(population pop) const
 
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
 
     // Some vectors used during evolution are declared.
     vector_double tmp(dim);                              // contains the mutated candidate
@@ -551,18 +552,31 @@ population de1220::evolve(population pop) const
         for (decltype(dim) i = 0u; i < dim; ++i) {
             dx += std::abs(pop.get_x()[worst_idx][i] - pop.get_x()[best_idx][i]);
         }
+        df = std::abs(pop.get_f()[worst_idx][0] - pop.get_f()[best_idx][0]);
+
+        if (m_logger.should_log(gen)) {
+            const named_value extra[] = {{"f", gbIterF},
+                                         {"cr", gbIterCR},
+                                         {"variant", static_cast<double>(gbIterVariant)},
+                                         {"dx", dx},
+                                         {"df", df}};
+            m_logger.on_generation(
+                {gen, prob.get_fevals() - fevals0, pop.get_f()[best_idx], pop.get_x()[best_idx], extra});
+        }
+
         if (dx < m_xtol) {
             if (m_verbosity > 0u) {
                 std::cout << "Exit condition -- xtol < " << m_xtol << std::endl;
             }
+            m_logger.on_evolve_end(pop);
             return pop;
         }
 
-        df = std::abs(pop.get_f()[worst_idx][0] - pop.get_f()[best_idx][0]);
         if (df < m_ftol) {
             if (m_verbosity > 0u) {
                 std::cout << "Exit condition -- ftol < " << m_ftol << std::endl;
             }
+            m_logger.on_evolve_end(pop);
             return pop;
         }
 
@@ -598,6 +612,7 @@ population de1220::evolve(population pop) const
     if (m_verbosity) {
         std::cout << "Exit condition -- generations = " << m_gen << std::endl;
     }
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

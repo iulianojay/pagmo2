@@ -34,6 +34,7 @@ see https://www.gnu.org/licenses/. */
 #include <numbers>
 #include <numeric>
 #include <random>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -167,6 +168,7 @@ population gaco::evolve(population pop) const
 
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
 
     // Main ACO loop over generations:
     for (decltype(m_gen) gen = 1u; gen <= m_gen; ++gen) {
@@ -184,6 +186,7 @@ population gaco::evolve(population pop) const
             if (m_verbosity >= 1) {
                 std::cout << "max number of impstop exceeded" << std::endl;
             }
+            m_logger.on_evolve_end(pop);
             return pop;
         }
 
@@ -191,6 +194,7 @@ population gaco::evolve(population pop) const
             if (m_verbosity >= 1) {
                 std::cout << "max number of evalstop exceeded" << std::endl;
             }
+            m_logger.on_evolve_end(pop);
             return pop;
         }
 
@@ -241,17 +245,20 @@ population gaco::evolve(population pop) const
 
         // 3 - Logs and prints (verbosity modes > 1: a line is added every m_verbosity generations)
 
-        if ((m_verbosity > 0u && gen != m_gen) || (m_verbosity > 0u && m_memory == true)) {
-            // Every m_verbosity generations print a log line
-            if (gen % m_verbosity == 1u || m_verbosity == 1u) {
-                auto best_fit = sol_archive[0][1 + n_x];
-                double dx = 0., dp = 0.;
-                // The population flatness in variables
-                for (decltype(n_x) i = 0u; i < n_x; ++i) {
-                    dx += std::abs(sol_archive[m_ker - 1][1 + i] - sol_archive[0][1 + i]);
-                }
-                // The population flatness in penalty
-                dp = std::abs(sol_archive[m_ker - 1][0] - sol_archive[0][0]);
+        // Every m_verbosity generations print a log line
+        const bool verbosity_due = ((m_verbosity > 0u && gen != m_gen) || (m_verbosity > 0u && m_memory == true))
+                                   && (gen % m_verbosity == 1u || m_verbosity == 1u);
+        const bool logger_due = (gen != m_gen || m_memory == true) && m_logger.should_log(gen);
+        if (verbosity_due || logger_due) {
+            auto best_fit = sol_archive[0][1 + n_x];
+            double dx = 0., dp = 0.;
+            // The population flatness in variables
+            for (decltype(n_x) i = 0u; i < n_x; ++i) {
+                dx += std::abs(sol_archive[m_ker - 1][1 + i] - sol_archive[0][1 + i]);
+            }
+            // The population flatness in penalty
+            dp = std::abs(sol_archive[m_ker - 1][0] - sol_archive[0][0]);
+            if (verbosity_due) {
                 // Every line print the column names
                 if (m_memory == false) {
                     if (count_screen % 50u == 1u) {
@@ -271,6 +278,13 @@ population gaco::evolve(population pop) const
                 ++count_screen;
                 // Logs
                 m_log.emplace_back(gen, m_fevals, best_fit, m_ker, m_oracle, dx, dp);
+            }
+            if (logger_due) {
+                // The best row of the solution archive is laid out as [penalty, x, f].
+                const named_value extra[]
+                    = {{"kernel", static_cast<double>(m_ker)}, {"oracle", m_oracle}, {"dx", dx}, {"dp", dp}};
+                m_logger.on_generation({gen, m_fevals, std::span<const double>(sol_archive[0].data() + 1 + n_x, n_f),
+                                        std::span<const double>(sol_archive[0].data() + 1, n_x), extra});
             }
         }
 
@@ -411,16 +425,19 @@ population gaco::evolve(population pop) const
         }
     }
 
-    if (m_verbosity > 0u && m_memory == false) {
-        if (m_gen % m_verbosity == 1u || m_verbosity == 1u) {
-            double dx = 0., dp = 0.;
-            // The population flatness in variables
-            for (decltype(n_x) i = 0u; i < n_x; ++i) {
-                dx += std::abs(sol_archive[m_ker - 1][1 + i] - sol_archive[0][1 + i]);
-            }
-            // The population flatness in penalty
-            dp = std::abs(sol_archive[m_ker - 1][0] - sol_archive[0][0]);
-
+    // The last generation is logged here (when memory is off), after the solution archive is copied back.
+    const bool final_verbosity_due
+        = m_verbosity > 0u && m_memory == false && (m_gen % m_verbosity == 1u || m_verbosity == 1u);
+    const bool final_logger_due = m_memory == false && m_logger.should_log(m_gen);
+    if (final_verbosity_due || final_logger_due) {
+        double dx = 0., dp = 0.;
+        // The population flatness in variables
+        for (decltype(n_x) i = 0u; i < n_x; ++i) {
+            dx += std::abs(sol_archive[m_ker - 1][1 + i] - sol_archive[0][1 + i]);
+        }
+        // The population flatness in penalty
+        dp = std::abs(sol_archive[m_ker - 1][0] - sol_archive[0][0]);
+        if (final_verbosity_due) {
             if (m_gen == 1) {
                 pagmo::print("\n", std::setw(7), "Gen:", std::setw(15), "Fevals:", std::setw(15), "Best:", std::setw(15),
                       "Kernel:", std::setw(15), "Oracle:", std::setw(15), "dx:", std::setw(15), std::setw(15),
@@ -432,7 +449,15 @@ population gaco::evolve(population pop) const
             // Logs
             m_log.emplace_back(m_gen, m_fevals, pop.champion_f()[0], m_ker, m_oracle, dx, dp);
         }
+        if (final_logger_due) {
+            const auto champ_f = pop.champion_f();
+            const auto champ_x = pop.champion_x();
+            const named_value extra[]
+                = {{"kernel", static_cast<double>(m_ker)}, {"oracle", m_oracle}, {"dx", dx}, {"dp", dp}};
+            m_logger.on_generation({m_gen, m_fevals, champ_f, champ_x, extra});
+        }
     }
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

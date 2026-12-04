@@ -60,12 +60,14 @@ class PAGMO_DLL_PUBLIC callback_logger
 public:
     using generation_callback = std::function<void(const logger_context &, const generation_record &)>;
     using migration_callback = std::function<void(const logger_context &, const migration_record &)>;
+    using mo_generation_callback = std::function<void(const logger_context &, const mo_generation_record &)>;
 
     callback_logger();
     explicit callback_logger(generation_callback, unsigned interval = 1u, thread_safety ts = thread_safety::none,
-                             migration_callback = {});
+                             migration_callback = {}, mo_generation_callback = {});
 
     void on_generation(const logger_context &, const generation_record &);
+    void on_mo_generation(const logger_context &, const mo_generation_record &);
     void on_migration(const logger_context &, const migration_record &);
 
     unsigned get_interval() const
@@ -84,6 +86,7 @@ public:
 private:
     generation_callback m_gen_cb;
     migration_callback m_mig_cb;
+    mo_generation_callback m_mo_gen_cb;
     unsigned m_interval;
     thread_safety m_thread_safety;
 };

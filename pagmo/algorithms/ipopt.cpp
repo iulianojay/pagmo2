@@ -338,7 +338,9 @@ struct ipopt_nlp final : Ipopt::TNLP {
             obj_value = fitness[0];
 
             // Update the log if requested.
-            if (m_verbosity && !(m_objfun_counter % m_verbosity)) {
+            const bool verbosity_due = m_verbosity && !(m_objfun_counter % m_verbosity);
+            const bool logger_due = m_logger && m_logger->should_log(m_objfun_counter + 1u);
+            if (verbosity_due || logger_due) {
                 // Constraints bits.
                 const auto ctol = m_prob.get_c_tol();
                 const auto c1eq = detail::test_eq_constraints(fitness.data() + 1, fitness.data() + 1 + m_prob.get_nec(),
@@ -353,16 +355,27 @@ struct ipopt_nlp final : Ipopt::TNLP {
                 // Test feasibility.
                 const auto feas = m_prob.feasibility_f(fitness);
 
-                if (!(m_objfun_counter / m_verbosity % 50u)) {
-                    // Every 50 lines print the column names.
-                    pagmo::print("\n", std::setw(10), "objevals:", std::setw(15), "objval:", std::setw(15),
-                          "violated:", std::setw(15), "viol. norm:", '\n');
+                if (verbosity_due) {
+                    if (!(m_objfun_counter / m_verbosity % 50u)) {
+                        // Every 50 lines print the column names.
+                        pagmo::print("\n", std::setw(10), "objevals:", std::setw(15), "objval:", std::setw(15),
+                              "violated:", std::setw(15), "viol. norm:", '\n');
+                    }
+                    // Print to screen the log line.
+                    pagmo::print(std::setw(10), m_objfun_counter + 1u, std::setw(15), obj_value, std::setw(15), nv, std::setw(15),
+                          l, feas ? "" : " i", '\n');
+                    // Record the log.
+                    m_log.emplace_back(m_objfun_counter + 1u, obj_value, nv, l, feas);
                 }
-                // Print to screen the log line.
-                pagmo::print(std::setw(10), m_objfun_counter + 1u, std::setw(15), obj_value, std::setw(15), nv, std::setw(15),
-                      l, feas ? "" : " i", '\n');
-                // Record the log.
-                m_log.emplace_back(m_objfun_counter + 1u, obj_value, nv, l, feas);
+                if (logger_due) {
+                    // NOTE: for local solvers gen is the objective function evaluation counter,
+                    // and the champion is the current iterate.
+                    const named_value extra[] = {{"violated", static_cast<double>(nv)},
+                                                 {"viol_norm", static_cast<double>(l)},
+                                                 {"feasible", feas ? 1. : 0.}};
+                    m_logger->on_generation(
+                        {m_objfun_counter + 1u, m_prob.get_fevals() - m_fevals0, fitness, m_dv, extra});
+                }
             }
 
             // Update the counter.
@@ -634,6 +647,10 @@ struct ipopt_nlp final : Ipopt::TNLP {
     unsigned long m_objfun_counter = 0;
     // Log.
     log_type m_log;
+    // The in-run logger (owned by the pagmo::ipopt algorithm) and the
+    // number of fevals at the beginning of the optimisation.
+    logger *m_logger = nullptr;
+    unsigned long long m_fevals0 = 0;
     // This exception pointer will be null, unless an error is raised in one of the virtual methods. If not null, it
     // will be re-thrown in the ipopt::evolve() method.
     std::exception_ptr m_eptr;
@@ -900,6 +917,11 @@ population ipopt::evolve(population pop) const
                                             + detail::ipopt_results.at(status));
         // LCOV_EXCL_STOP
     }
+    // Setup the in-run logger.
+    m_logger.on_evolve_begin(pop);
+    inlp.m_logger = &m_logger;
+    inlp.m_fevals0 = prob.get_fevals();
+
     // Run the optimisation.
     m_last_opt_res = app->OptimizeTNLP(nlp);
     if (m_verbosity) {
@@ -923,6 +945,7 @@ population ipopt::evolve(population pop) const
     }
 
     // Return the evolved pop.
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

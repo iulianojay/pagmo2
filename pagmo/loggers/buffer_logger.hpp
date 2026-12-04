@@ -77,6 +77,20 @@ public:
             detail::archive(ar, gen, fevals, champion_f, champion_x, extra);
         }
     };
+    /// A stored multi-objective generation record (an owning copy of pagmo::mo_generation_record).
+    struct mo_generation_entry {
+        unsigned long long gen = 0;
+        unsigned long long fevals = 0;
+        vector_double ideal_point;
+        /// Values of the extra quantities, in the order given by get_mo_extra_names().
+        vector_double extra;
+
+        template <typename Archive>
+        void serialize(Archive &ar)
+        {
+            detail::archive(ar, gen, fevals, ideal_point, extra);
+        }
+    };
     /// A stored migration record (an owning copy of pagmo::migration_record).
     struct migration_entry {
         double timestamp = 0;
@@ -96,6 +110,7 @@ public:
     explicit buffer_logger(unsigned interval = 1u, bool store_x = false, std::size_t reserve = 0u);
 
     void on_generation(const logger_context &, const generation_record &);
+    void on_mo_generation(const logger_context &, const mo_generation_record &);
     void on_migration(const logger_context &, const migration_record &);
 
     unsigned get_interval() const
@@ -112,6 +127,10 @@ public:
     {
         return m_generations;
     }
+    const std::vector<mo_generation_entry> &get_mo_generations() const
+    {
+        return m_mo_generations;
+    }
     const std::vector<migration_entry> &get_migrations() const
     {
         return m_migrations;
@@ -121,6 +140,11 @@ public:
     {
         return m_extra_names;
     }
+    /// Names of the multi-objective extra quantities, captured from the first multi-objective record.
+    const std::vector<std::string> &get_mo_extra_names() const
+    {
+        return m_mo_extra_names;
+    }
     void clear();
 
 private:
@@ -128,14 +152,17 @@ private:
     template <typename Archive>
     void serialize(Archive &ar)
     {
-        detail::archive(ar, m_interval, m_store_x, m_generations, m_migrations, m_extra_names);
+        detail::archive(ar, m_interval, m_store_x, m_generations, m_mo_generations, m_migrations, m_extra_names,
+                        m_mo_extra_names);
     }
 
     unsigned m_interval;
     bool m_store_x;
     std::vector<generation_entry> m_generations;
+    std::vector<mo_generation_entry> m_mo_generations;
     std::vector<migration_entry> m_migrations;
     std::vector<std::string> m_extra_names;
+    std::vector<std::string> m_mo_extra_names;
 };
 
 } // namespace pagmo
