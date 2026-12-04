@@ -48,6 +48,7 @@ see https://www.gnu.org/licenses/. */
 #include <pagmo/io.hpp>
 #include <pagmo/island.hpp>
 #include <pagmo/logger.hpp>
+#include <pagmo/threading.hpp>
 #include <pagmo/topology.hpp>
 #include <pagmo/types.hpp>
 #include <pagmo/utils/cast.hpp>
@@ -113,6 +114,10 @@ archipelago::archipelago(const archipelago &other)
     // Migration type and migrant handling policy.
     m_migr_type.store(other.m_migr_type.load(std::memory_order_relaxed), std::memory_order_relaxed);
     m_migr_handling.store(other.m_migr_handling.load(std::memory_order_relaxed), std::memory_order_relaxed);
+
+    // NOTE: this is set only after the islands were copied (together with their own loggers),
+    // so that push_back() does not overwrite the islands' loggers.
+    m_logger = other.m_logger;
 }
 
 /// Move constructor.
@@ -162,6 +167,8 @@ archipelago::archipelago(archipelago &&other) noexcept
     // Migration type and migrant handling policy.
     m_migr_type.store(other.m_migr_type.load(std::memory_order_relaxed), std::memory_order_relaxed);
     m_migr_handling.store(other.m_migr_handling.load(std::memory_order_relaxed), std::memory_order_relaxed);
+
+    m_logger = std::move(other.m_logger);
 }
 
 /// Copy assignment.
@@ -229,6 +236,8 @@ archipelago &archipelago::operator=(archipelago &&other) noexcept
         // Migration type and migrant handling policy.
         m_migr_type.store(other.m_migr_type.load(std::memory_order_relaxed), std::memory_order_relaxed);
         m_migr_handling.store(other.m_migr_handling.load(std::memory_order_relaxed), std::memory_order_relaxed);
+
+        m_logger = std::move(other.m_logger);
     }
     return *this;
 }
@@ -526,6 +535,10 @@ void archipelago::push_back_impl(std::unique_ptr<island> &&new_island)
     // If this fails, we will have a possibly *bad* topology in the archi, but this can
     // always happen via a bogus set_topology() and there's nothing we can do about it.
     m_topology.push_back();
+    // Install the archipelago's logger, if any, into the new island.
+    if (m_logger.is_enabled()) {
+        m_islands.back()->set_logger(m_logger);
+    }
 }
 
 // Get the index of an island.
@@ -613,22 +626,45 @@ void archipelago::set_migrants_db(migrants_db_t mig)
     m_migrants = std::move(mig);
 }
 
-/// Install a logger into all the islands.
+/// Install a logger into all the current and future islands.
 /**
  * This method will invoke island::set_logger() with a copy of \p l on every island currently in the archipelago.
- * Each copy records the index of its island in its context. Islands added afterwards are not affected.
+ * Each copy records the index of its island in its context. A copy of \p l is also stored in the archipelago,
+ * and it is installed into every island subsequently added via archipelago::push_back() (replacing the
+ * logger of the added island). Passing a disabled logger (e.g., a default-constructed one) stops this.
+ *
+ * Combined with island events (see pagmo::island_event_record), generation records from the islands' algorithms
+ * and migration records, this provides a complete timeline of an archipelago run.
  *
  * This method should not be called while the archipelago is evolving.
  *
  * @param l the logger.
  *
+ * @throws std::invalid_argument if the thread safety level of \p l is less than thread_safety::basic.
  * @throws unspecified any exception thrown by island::set_logger().
  */
 void archipelago::set_logger(const logger &l)
 {
+    if (l.get_thread_safety() < thread_safety::basic) {
+        pagmo_throw(std::invalid_argument, "an archipelago requires a logger providing at least the 'basic' thread "
+                                           "safety guarantee, but a logger of type '"
+                                               + l.get_name() + "' does not");
+    }
+
     for (auto &isl_ptr : m_islands) {
         isl_ptr->set_logger(l);
     }
+    m_logger = l;
+}
+
+/// Get the logger installed via archipelago::set_logger().
+/**
+ * @return a copy of the archipelago's logger. This is the template installed into new islands: the records
+ * are accumulated by the islands' copies (see island::get_logger() and algorithm::get_logger()).
+ */
+logger archipelago::get_logger() const
+{
+    return m_logger;
 }
 
 /// Get the migration log.

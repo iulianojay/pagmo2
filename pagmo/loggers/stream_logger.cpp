@@ -115,6 +115,25 @@ void stream_logger::on_migration(const logger_context &ctx, const migration_reco
     write(oss.str());
 }
 
+void stream_logger::on_island_event(const logger_context &ctx, const island_event_record &r)
+{
+    std::ostringstream oss;
+    stream_prefix(oss, ctx);
+    switch (r.event) {
+        case island_event::evolve_begin:
+            stream(oss, "step ", r.step, " begin");
+            break;
+        case island_event::evolve_end:
+            stream(oss, "step ", r.step, " end | duration: ", r.duration, " s");
+            break;
+        case island_event::evolve_error:
+            stream(oss, "step ", r.step, " error | duration: ", r.duration, " s | ", r.message);
+            break;
+    }
+    oss << '\n';
+    write(oss.str());
+}
+
 std::string stream_logger::get_extra_info() const
 {
     return "\tInterval: " + std::to_string(m_interval)

@@ -45,11 +45,13 @@ callback_logger::callback_logger() : callback_logger(generation_callback{}) {}
  * @param ts thread safety level of the callables.
  * @param mig_cb callable invoked for each accepted migrant (may be empty).
  * @param mo_gen_cb callable invoked for each logged generation of multi-objective algorithms (may be empty).
+ * @param isl_cb callable invoked for each island event (may be empty).
  */
 callback_logger::callback_logger(generation_callback gen_cb, unsigned interval, thread_safety ts,
-                                 migration_callback mig_cb, mo_generation_callback mo_gen_cb)
+                                 migration_callback mig_cb, mo_generation_callback mo_gen_cb,
+                                 island_event_callback isl_cb)
     : m_gen_cb(std::move(gen_cb)), m_mig_cb(std::move(mig_cb)), m_mo_gen_cb(std::move(mo_gen_cb)),
-      m_interval(interval), m_thread_safety(ts)
+      m_isl_cb(std::move(isl_cb)), m_interval(interval), m_thread_safety(ts)
 {
 }
 
@@ -71,6 +73,13 @@ void callback_logger::on_migration(const logger_context &ctx, const migration_re
 {
     if (m_mig_cb) {
         m_mig_cb(ctx, r);
+    }
+}
+
+void callback_logger::on_island_event(const logger_context &ctx, const island_event_record &r)
+{
+    if (m_isl_cb) {
+        m_isl_cb(ctx, r);
     }
 }
 

@@ -172,6 +172,34 @@ struct migration_record {
     std::size_t dst_island;
 };
 
+/// Kinds of island events.
+enum class island_event {
+    /// An evolution step (immigration, algorithm run, emigration) is starting.
+    evolve_begin,
+    /// An evolution step completed.
+    evolve_end,
+    /// An evolution step threw an exception (which is then stored in the island, see island::wait_check()).
+    evolve_error
+};
+
+/// A logging record emitted by islands at the boundaries of each evolution step.
+/**
+ * Calling <tt>island::evolve(n)</tt> enqueues \p n steps. Each step consists of the immigration of
+ * individuals from connected islands (if the island belongs to an archipelago), one run of the algorithm and
+ * the emigration of the selected individuals.
+ */
+struct island_event_record {
+    island_event event;
+    /// 1-based index of the step, counted over the lifetime of the island.
+    unsigned long long step;
+    /// Seconds since the same implementation-defined epoch used by migration timestamps.
+    double timestamp;
+    /// Seconds elapsed since the beginning of the step (zero for island_event::evolve_begin).
+    double duration;
+    /// The error message for island_event::evolve_error, empty otherwise. Valid only during the call.
+    std::string_view message;
+};
+
 /// Detect the (mandatory) \p on_generation() method.
 template <typename T>
 concept HasOnGeneration = requires(T &t, const logger_context &ctx, const generation_record &r) {
@@ -194,6 +222,12 @@ concept HasOnEvolveEnd = requires(T &t, const logger_context &ctx, const populat
 template <typename T>
 concept HasOnMoGeneration = requires(T &t, const logger_context &ctx, const mo_generation_record &r) {
     { t.on_mo_generation(ctx, r) } -> std::same_as<void>;
+};
+
+/// Detect the optional \p on_island_event() method.
+template <typename T>
+concept HasOnIslandEvent = requires(T &t, const logger_context &ctx, const island_event_record &r) {
+    { t.on_island_event(ctx, r) } -> std::same_as<void>;
 };
 
 /// Detect the optional \p on_migration() method.
@@ -242,6 +276,7 @@ struct PAGMO_DLL_PUBLIC_INLINE_CLASS logger_inner_base {
     virtual void on_evolve_end(const logger_context &, const population &) = 0;
     virtual void on_mo_generation(const logger_context &, const mo_generation_record &) = 0;
     virtual void on_migration(const logger_context &, const migration_record &) = 0;
+    virtual void on_island_event(const logger_context &, const island_event_record &) = 0;
     virtual unsigned get_interval() const = 0;
     virtual std::string get_name() const = 0;
     virtual std::string get_extra_info() const = 0;
@@ -302,6 +337,12 @@ struct PAGMO_DLL_PUBLIC_INLINE_CLASS logger_inner final : logger_inner_base {
     {
         if constexpr (HasOnMigration<T>) {
             m_value.on_migration(ctx, r);
+        }
+    }
+    void on_island_event(const logger_context &ctx, const island_event_record &r) final
+    {
+        if constexpr (HasOnIslandEvent<T>) {
+            m_value.on_island_event(ctx, r);
         }
     }
     unsigned get_interval() const final
@@ -375,7 +416,8 @@ concept LoggerGenericCtorEnabler
  * This class represents a sink for in-run logging events emitted by algorithms (one record every
  * <tt>get_interval()</tt> generations or iterations) and islands (one record per accepted migrant).
  * Single-objective algorithms emit pagmo::generation_record, multi-objective algorithms emit
- * pagmo::mo_generation_record.
+ * pagmo::mo_generation_record. Islands also emit a pagmo::island_event_record at the beginning and end
+ * of each evolution step (and when a step fails).
  *
  * In the same spirit as the other pagmo classes, pagmo::logger type-erases a **user-defined logger**
  * (UDL), which must implement at least the following method:
@@ -389,6 +431,7 @@ concept LoggerGenericCtorEnabler
  * void on_evolve_end(const logger_context &, const population &);
  * void on_mo_generation(const logger_context &, const mo_generation_record &);
  * void on_migration(const logger_context &, const migration_record &);
+ * void on_island_event(const logger_context &, const island_event_record &);
  * unsigned get_interval() const;      // 0 disables logging, default is 1
  * std::string get_name() const;
  * std::string get_extra_info() const;
@@ -501,6 +544,12 @@ public:
             ptr()->on_migration(m_ctx, r);
         }
     }
+    void on_island_event(const island_event_record &r)
+    {
+        if (is_enabled()) {
+            ptr()->on_island_event(m_ctx, r);
+        }
+    }
 
     // Context.
     const logger_context &get_context() const noexcept
@@ -591,6 +640,9 @@ private:
 
 // Streaming operator for logger.
 PAGMO_DLL_PUBLIC std::ostream &operator<<(std::ostream &, const logger &);
+
+// Streaming operator for island_event.
+PAGMO_DLL_PUBLIC std::ostream &operator<<(std::ostream &, island_event);
 
 #endif
 

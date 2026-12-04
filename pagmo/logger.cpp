@@ -150,6 +150,22 @@ std::ostream &operator<<(std::ostream &os, const logger &l)
     return os;
 }
 
+std::ostream &operator<<(std::ostream &os, island_event ev)
+{
+    switch (ev) {
+        case island_event::evolve_begin:
+            os << "evolve_begin";
+            break;
+        case island_event::evolve_end:
+            os << "evolve_end";
+            break;
+        case island_event::evolve_error:
+            os << "evolve_error";
+            break;
+    }
+    return os;
+}
+
 #endif
 
 } // namespace pagmo

@@ -624,8 +624,10 @@ public:
     // Get the decision vectors of the islands' champions.
     std::vector<vector_double> get_champions_x() const;
 
-    // Install a logger into all the islands.
+    // Install a logger into all the current and future islands.
     void set_logger(const logger &);
+    // Get the logger installed via set_logger().
+    logger get_logger() const;
 
     // Get the migration log.
     migration_log_t get_migration_log() const;
@@ -653,7 +655,7 @@ private:
     {
         detail::to_archive(ar, m_islands, get_migrants_db(), get_migration_log(), get_topology(),
                            m_migr_type.load(std::memory_order_relaxed),
-                           m_migr_handling.load(std::memory_order_relaxed));
+                           m_migr_handling.load(std::memory_order_relaxed), m_logger);
     }
     // Load from archive.
     template <typename Archive>
@@ -693,6 +695,9 @@ private:
 
             m_migr_type.store(tmp_migr_type, std::memory_order_relaxed);
             m_migr_handling.store(tmp_migr_handling, std::memory_order_relaxed);
+
+            // The logger (the islands' copies were restored with the islands).
+            ar(m_logger);
         } catch (...) {
             *this = archipelago{};
             throw;
@@ -730,6 +735,8 @@ private:
     // Migration type and migrant handling policy.
     std::atomic<migration_type> m_migr_type;
     std::atomic<migrant_handling> m_migr_handling;
+    // The logger installed into new islands (disabled by default).
+    logger m_logger;
 };
 
 // Stream operator.

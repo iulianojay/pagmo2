@@ -107,11 +107,27 @@ public:
         }
     };
 
+    /// A stored island event (an owning copy of pagmo::island_event_record).
+    struct island_event_entry {
+        island_event event = island_event::evolve_begin;
+        unsigned long long step = 0;
+        double timestamp = 0;
+        double duration = 0;
+        std::string message;
+
+        template <typename Archive>
+        void serialize(Archive &ar)
+        {
+            detail::archive(ar, event, step, timestamp, duration, message);
+        }
+    };
+
     explicit buffer_logger(unsigned interval = 1u, bool store_x = false, std::size_t reserve = 0u);
 
     void on_generation(const logger_context &, const generation_record &);
     void on_mo_generation(const logger_context &, const mo_generation_record &);
     void on_migration(const logger_context &, const migration_record &);
+    void on_island_event(const logger_context &, const island_event_record &);
 
     unsigned get_interval() const
     {
@@ -135,6 +151,10 @@ public:
     {
         return m_migrations;
     }
+    const std::vector<island_event_entry> &get_island_events() const
+    {
+        return m_island_events;
+    }
     /// Names of the algorithm-specific quantities, captured from the first generation record.
     const std::vector<std::string> &get_extra_names() const
     {
@@ -152,8 +172,8 @@ private:
     template <typename Archive>
     void serialize(Archive &ar)
     {
-        detail::archive(ar, m_interval, m_store_x, m_generations, m_mo_generations, m_migrations, m_extra_names,
-                        m_mo_extra_names);
+        detail::archive(ar, m_interval, m_store_x, m_generations, m_mo_generations, m_migrations, m_island_events,
+                        m_extra_names, m_mo_extra_names);
     }
 
     unsigned m_interval;
@@ -161,6 +181,7 @@ private:
     std::vector<generation_entry> m_generations;
     std::vector<mo_generation_entry> m_mo_generations;
     std::vector<migration_entry> m_migrations;
+    std::vector<island_event_entry> m_island_events;
     std::vector<std::string> m_extra_names;
     std::vector<std::string> m_mo_extra_names;
 };

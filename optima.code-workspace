@@ -1,0 +1,16 @@
+{
+    "folders": [
+        {
+            "name": "optima",
+            "path": "../../optima"
+        },
+        {
+            "name": "astrea",
+            "path": "../../astrea"
+        },
+        {
+            "name": "pagmo2",
+            "path": "."
+        }
+    ]
+}

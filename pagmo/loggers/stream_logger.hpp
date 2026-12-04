@@ -64,6 +64,7 @@ public:
     void on_generation(const logger_context &, const generation_record &);
     void on_mo_generation(const logger_context &, const mo_generation_record &);
     void on_migration(const logger_context &, const migration_record &);
+    void on_island_event(const logger_context &, const island_event_record &);
 
     unsigned get_interval() const
     {

@@ -98,12 +98,18 @@ void buffer_logger::on_migration(const logger_context &, const migration_record 
                                            vector_double(r.f.begin(), r.f.end()), r.src_island, r.dst_island});
 }
 
+void buffer_logger::on_island_event(const logger_context &, const island_event_record &r)
+{
+    m_island_events.push_back(island_event_entry{r.event, r.step, r.timestamp, r.duration, std::string(r.message)});
+}
+
 /// Clear all the stored records.
 void buffer_logger::clear()
 {
     m_generations.clear();
     m_mo_generations.clear();
     m_migrations.clear();
+    m_island_events.clear();
     m_extra_names.clear();
     m_mo_extra_names.clear();
 }
@@ -113,7 +119,8 @@ std::string buffer_logger::get_extra_info() const
     return "\tInterval: " + std::to_string(m_interval) + "\n\tStore x: " + (m_store_x ? "true" : "false")
            + "\n\tGeneration entries: " + std::to_string(m_generations.size())
            + "\n\tMulti-objective generation entries: " + std::to_string(m_mo_generations.size())
-           + "\n\tMigration entries: " + std::to_string(m_migrations.size()) + "\n";
+           + "\n\tMigration entries: " + std::to_string(m_migrations.size())
+           + "\n\tIsland events: " + std::to_string(m_island_events.size()) + "\n";
 }
 
 } // namespace pagmo

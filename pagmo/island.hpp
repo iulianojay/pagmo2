@@ -451,6 +451,9 @@ struct PAGMO_DLL_PUBLIC island_data {
     // during migration, hence the mutex.
     std::mutex logger_mutex;
     logger lgr;
+    // Number of evolution steps started by the island. It is accessed only from
+    // the island's thread of execution, which runs the steps sequentially.
+    unsigned long long n_steps = 0;
     // The vector of futures.
     std::vector<std::future<void>> futures;
     // This will be explicitly set only during archipelago::push_back().

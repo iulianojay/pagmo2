@@ -131,6 +131,19 @@ buffer_logger get_buffer(const algorithm &algo)
     return *algo.get_logger().extract<buffer_logger>();
 }
 
+buffer_logger get_buffer(const island &isl)
+{
+    return *isl.get_logger().extract<buffer_logger>();
+}
+
+// UDA whose evolution always fails.
+struct throwing_algo {
+    population evolve(const population &) const
+    {
+        throw std::runtime_error("boom");
+    }
+};
+
 } // namespace
 
 TEST(logger_test, udl_detection)
@@ -442,4 +455,97 @@ TEST(logger_test, buffer_logger_mo_records)
     ASSERT_EQ(buf.get_mo_generations().size(), 3u);
     EXPECT_EQ(buf.get_mo_generations()[1].gen, 3u);
     EXPECT_EQ(buf.get_mo_generations()[1].ideal_point.size(), 2u);
+}
+
+TEST(logger_test, island_events_timeline)
+{
+    archipelago archi{ring{}, 3u, de{5u, 0.8, 0.9, 2u, 0., 0.}, rosenbrock{4u}, 20u};
+    archi.set_logger(logger{buffer_logger{}});
+    archi.evolve(2u);
+    archi.wait_check();
+    archi.evolve(1u);
+    archi.wait_check();
+
+    for (std::size_t i = 0; i < archi.size(); ++i) {
+        SCOPED_TRACE(i);
+        const auto buf = get_buffer(archi[i]);
+        const auto &events = buf.get_island_events();
+        ASSERT_EQ(events.size(), 6u);
+        for (std::size_t k = 0; k < events.size(); ++k) {
+            const auto &ev = events[k];
+            EXPECT_EQ(ev.step, k / 2u + 1u);
+            EXPECT_EQ(ev.event, k % 2u == 0u ? island_event::evolve_begin : island_event::evolve_end);
+            if (k > 0u) {
+                EXPECT_GE(ev.timestamp, events[k - 1u].timestamp);
+            }
+            if (ev.event == island_event::evolve_end) {
+                EXPECT_GE(ev.duration, 0.);
+                EXPECT_LE(ev.duration, ev.timestamp - events[k - 1u].timestamp + 1e-9);
+            } else {
+                EXPECT_EQ(ev.duration, 0.);
+            }
+        }
+
+        // Every accepted migrant arrived within one of the island's steps.
+        for (const auto &m : buf.get_migrations()) {
+            bool inside = false;
+            for (std::size_t k = 0; k < events.size(); k += 2u) {
+                inside = inside || (m.timestamp >= events[k].timestamp && m.timestamp <= events[k + 1u].timestamp);
+            }
+            EXPECT_TRUE(inside);
+        }
+    }
+}
+
+TEST(logger_test, island_error_event)
+{
+    island isl{throwing_algo{}, rosenbrock{4u}, 20u};
+    isl.set_logger(logger{buffer_logger{}});
+    isl.evolve();
+    EXPECT_THROW(isl.wait_check(), std::runtime_error);
+
+    const auto events = get_buffer(isl).get_island_events();
+    ASSERT_EQ(events.size(), 2u);
+    EXPECT_EQ(events[0].event, island_event::evolve_begin);
+    EXPECT_EQ(events[1].event, island_event::evolve_error);
+    EXPECT_EQ(events[1].step, 1u);
+    EXPECT_EQ(events[1].message, "boom");
+}
+
+TEST(logger_test, archipelago_logger_propagation)
+{
+    archipelago archi{2u, de{5u}, rosenbrock{4u}, 20u};
+    EXPECT_THROW(archi.set_logger(logger{callback_logger{}}), std::invalid_argument);
+
+    archi.set_logger(logger{buffer_logger{}});
+    EXPECT_TRUE(archi.get_logger().is<buffer_logger>());
+
+    // Islands added later inherit the logger, with their own index.
+    archi.push_back(de{5u}, rosenbrock{4u}, 20u);
+    EXPECT_TRUE(archi[2].get_logger().is<buffer_logger>());
+    EXPECT_EQ(archi[2].get_logger().get_context().island_idx, 2u);
+    EXPECT_EQ(archi[2].get_algorithm().get_logger().get_context().island_idx, 2u);
+
+    archi.evolve();
+    archi.wait_check();
+
+    // The archipelago's logger and the islands' records survive serialization.
+    std::stringstream ss;
+    {
+        cereal::BinaryOutputArchive oarchive(ss);
+        oarchive(archi);
+    }
+    archipelago restored;
+    {
+        cereal::BinaryInputArchive iarchive(ss);
+        iarchive(restored);
+    }
+    EXPECT_TRUE(restored.get_logger().is<buffer_logger>());
+    ASSERT_EQ(restored.size(), 3u);
+    EXPECT_EQ(get_buffer(restored[2]).get_island_events().size(), 2u);
+
+    // Copies keep the islands' records rather than resetting them.
+    const archipelago copy(archi);
+    EXPECT_EQ(get_buffer(copy[1]).get_island_events().size(), 2u);
+    EXPECT_TRUE(copy.get_logger().is<buffer_logger>());
 }
