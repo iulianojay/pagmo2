@@ -19,6 +19,7 @@ Core classes
   topology
   r_policy
   s_policy
+  logger
 
 Implemented algorithms
 ^^^^^^^^^^^^^^^^^^^^^^

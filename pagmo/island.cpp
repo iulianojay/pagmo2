@@ -62,6 +62,7 @@ see https://www.gnu.org/licenses/. */
 #include <pagmo/exceptions.hpp>
 #include <pagmo/io.hpp>
 #include <pagmo/island.hpp>
+#include <pagmo/logger.hpp>
 #include <pagmo/islands/thread_island.hpp>
 #include <pagmo/population.hpp>
 #include <pagmo/r_policy.hpp>
@@ -357,6 +358,7 @@ island::island(const island &other)
 {
     // NOTE: the idata_t ctor will set the archi ptr to null. The archi ptr is never copied.
     assert(m_ptr->archi_ptr == nullptr);
+    m_ptr->lgr = other.get_logger();
 }
 
 /// Move constructor.
@@ -446,6 +448,19 @@ void island::evolve(unsigned n)
             // Figure out what is the island's index in the archi, if we are
             // in an archi. Otherwise, this variable will be unused.
             const auto isl_idx = aptr ? aptr->get_island_idx(*this) : 0u;
+
+            // Forward the accepted migrants to the island's logger.
+            auto log_migrations = [this](const archipelago::migration_log_t &mlog) {
+                std::lock_guard<std::mutex> lock(this->m_ptr->logger_mutex);
+                auto &lgr = this->m_ptr->lgr;
+                if (!lgr.is_enabled()) {
+                    return;
+                }
+                for (const auto &e : mlog) {
+                    lgr.on_migration(migration_record{std::get<0>(e), std::get<1>(e), std::get<2>(e),
+                                                      std::get<3>(e), std::get<4>(e), std::get<5>(e)});
+                }
+            };
 
             for (auto i = 0u; i < n; ++i) {
                 if (aptr) {
@@ -537,6 +552,7 @@ void island::evolve(unsigned n)
 
                                 // Append it.
                                 aptr->append_migration_log(mlog);
+                                log_migrations(mlog);
                             }
                         } else {
                             // Broadcast migration.
@@ -615,6 +631,7 @@ void island::evolve(unsigned n)
 
                             // Append it.
                             aptr->append_migration_log(mlog);
+                            log_migrations(mlog);
                         }
                     }
                 }
@@ -847,6 +864,68 @@ void island::set_algorithm(const algorithm &algo)
     // NOTE: upon exit, the refcount of old_ptr and
     // new_algo_ptr will be decreased, possibly invoking
     // the dtor of the contained objects.
+}
+
+/// Get the logger.
+/**
+ * It is safe to call this method while the island is evolving.
+ *
+ * @return a copy of the island's logger, which receives migration events.
+ *
+ * @throws unspecified any exception thrown by threading primitives or by the invoked
+ * copy constructor.
+ */
+logger island::get_logger() const
+{
+    std::lock_guard<std::mutex> lock(m_ptr->logger_mutex);
+    return m_ptr->lgr;
+}
+
+/// Set the logger.
+/**
+ * A copy of \p l is stored in the island, where it receives migration events. If the island's algorithm
+ * supports in-run logging (see algorithm::has_set_logger()), another copy of \p l is also installed into the
+ * island's algorithm, where it receives the evolution events. If the island belongs to an archipelago,
+ * the island's index is recorded in the context of both copies.
+ *
+ * The island's logger is used from the island's thread of execution, thus \p l must provide at least
+ * the thread_safety::basic guarantee. The logger's methods are invoked while an internal lock
+ * is held, so they must not call back into this island.
+ *
+ * \verbatim embed:rst:leading-asterisk
+ * .. note::
+ *
+ *    Since the algorithm's copy lives inside the algorithm, a subsequent call to :cpp:func:`~pagmo::island::set_algorithm()`
+ *    replaces it. This method should not be called while the island is evolving, otherwise the
+ *    logger installed into the algorithm may be overwritten when the evolution completes.
+ * \endverbatim
+ *
+ * @param l the logger.
+ *
+ * @throws std::invalid_argument if the thread safety level of \p l is less than thread_safety::basic.
+ * @throws unspecified any exception thrown by algorithm::set_logger(), island::get_algorithm(),
+ * island::set_algorithm() or threading primitives.
+ */
+void island::set_logger(logger l)
+{
+    if (l.get_thread_safety() < thread_safety::basic) {
+        pagmo_throw(std::invalid_argument, "an island requires a logger providing at least the 'basic' thread "
+                                           "safety guarantee, but a logger of type '"
+                                               + l.get_name() + "' does not");
+    }
+
+    if (m_ptr->archi_ptr) {
+        l.set_island_idx(m_ptr->archi_ptr->get_island_idx(*this));
+    }
+
+    auto algo = get_algorithm();
+    if (algo.has_set_logger()) {
+        algo.set_logger(l);
+        set_algorithm(algo);
+    }
+
+    std::lock_guard<std::mutex> lock(m_ptr->logger_mutex);
+    m_ptr->lgr = std::move(l);
 }
 
 /// Get the population.

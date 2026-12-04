@@ -26,6 +26,7 @@ You should have received copies of the GNU General Public License and the
 GNU Lesser General Public License along with the PaGMO library.  If not,
 see https://www.gnu.org/licenses/. */
 
+#include <algorithm>
 #include <iostream>
 #include <string>
 #include <typeindex>
@@ -34,7 +35,9 @@ see https://www.gnu.org/licenses/. */
 #include <pagmo/algorithm.hpp>
 #include <pagmo/algorithms/null_algorithm.hpp>
 #include <pagmo/detail/type_name.hpp>
+#include <pagmo/exceptions.hpp>
 #include <pagmo/io.hpp>
+#include <pagmo/logger.hpp>
 #include <pagmo/population.hpp>
 
 // MINGW-specific warnings.
@@ -60,6 +63,8 @@ void algorithm::generic_ctor_impl()
     m_has_set_seed = ptr()->has_set_seed();
     // We detect if set_verbosity is implemented in the algorithm
     m_has_set_verbosity = ptr()->has_set_verbosity();
+    // We detect if set_logger is implemented in the algorithm
+    m_has_set_logger = ptr()->has_set_logger();
     // We store at construction the value returned from the user implemented get_name
     m_name = ptr()->get_name();
     // Store the thread safety value.
@@ -78,7 +83,7 @@ void algorithm::generic_ctor_impl()
  */
 algorithm::algorithm(const algorithm &other)
     : m_ptr(other.m_ptr->clone()), m_has_set_seed(other.m_has_set_seed), m_has_set_verbosity(other.m_has_set_verbosity),
-      m_name(other.m_name), m_thread_safety(other.m_thread_safety)
+      m_has_set_logger(other.m_has_set_logger), m_name(other.m_name), m_thread_safety(other.m_thread_safety)
 {
 }
 
@@ -88,7 +93,8 @@ algorithm::algorithm(const algorithm &other)
  */
 algorithm::algorithm(algorithm &&other) noexcept
     : m_ptr(std::move(other.m_ptr)), m_has_set_seed(std::move(other.m_has_set_seed)),
-      m_has_set_verbosity(other.m_has_set_verbosity), m_name(std::move(other.m_name)),
+      m_has_set_verbosity(other.m_has_set_verbosity), m_has_set_logger(other.m_has_set_logger),
+      m_name(std::move(other.m_name)),
       m_thread_safety(std::move(other.m_thread_safety))
 {
 }
@@ -105,6 +111,7 @@ algorithm &algorithm::operator=(algorithm &&other) noexcept
         m_ptr = std::move(other.m_ptr);
         m_has_set_seed = std::move(other.m_has_set_seed);
         m_has_set_verbosity = other.m_has_set_verbosity;
+        m_has_set_logger = other.m_has_set_logger;
         m_name = std::move(other.m_name);
         m_thread_safety = std::move(other.m_thread_safety);
     }
@@ -174,6 +181,44 @@ void algorithm::set_seed(unsigned seed)
 void algorithm::set_verbosity(unsigned level)
 {
     ptr()->set_verbosity(level);
+}
+
+/// Set the in-run logger.
+/**
+ * This method will store a copy of \p l into the UDA, after having recorded the algorithm's name
+ * in the logger's context. The UDA will then emit logging events into the logger during
+ * <tt>%evolve()</tt>.
+ *
+ * Since the logger is invoked from within <tt>%evolve()</tt>, the thread safety level of the algorithm
+ * becomes the minimum between the thread safety level of the UDA and that of \p l.
+ *
+ * @param l the logger.
+ *
+ * @throws not_implemented_error if the UDA does not satisfy pagmo::HasSetLogger.
+ * @throws unspecified any exception thrown by the <tt>%set_logger()</tt> method of the UDA.
+ */
+void algorithm::set_logger(logger l)
+{
+    if (!m_has_set_logger) {
+        pagmo_throw(not_implemented_error, "The set_logger() method has been invoked but it is not implemented in "
+                                           "the UDA of type '"
+                                               + get_name() + "'");
+    }
+    l.set_algorithm_name(m_name);
+    const auto lts = l.get_thread_safety();
+    ptr()->set_logger(l);
+    m_thread_safety = std::min(ptr()->get_thread_safety(), lts);
+}
+
+/// Get a copy of the in-run logger.
+/**
+ * @return a copy of the logger stored in the UDA, including any state accumulated during evolutions.
+ *
+ * @throws not_implemented_error if the UDA does not satisfy pagmo::HasSetLogger.
+ */
+logger algorithm::get_logger() const
+{
+    return ptr()->get_logger();
 }
 
 /// Algorithm's extra info.

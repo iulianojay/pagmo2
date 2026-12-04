@@ -173,6 +173,15 @@ PAGMO_S11N_ISLAND_IMPLEMENT(pagmo::thread_island)
 PAGMO_S11N_ISLAND_IMPLEMENT(pagmo::fork_island)
 #endif
 
+// ---- Loggers ----------------------------------------------------------------
+#include <pagmo/loggers/buffer_logger.hpp>
+#include <pagmo/loggers/null_logger.hpp>
+#include <pagmo/loggers/stream_logger.hpp>
+
+PAGMO_S11N_LOGGER_IMPLEMENT(pagmo::buffer_logger)
+PAGMO_S11N_LOGGER_IMPLEMENT(pagmo::null_logger)
+PAGMO_S11N_LOGGER_IMPLEMENT(pagmo::stream_logger)
+
 // ---- Topologies -------------------------------------------------------------
 #include <pagmo/topologies/free_form.hpp>
 #include <pagmo/topologies/fully_connected.hpp>

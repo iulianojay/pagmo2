@@ -32,10 +32,12 @@ see https://www.gnu.org/licenses/. */
 #include <optional>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <pagmo/algorithm.hpp>
 #include <pagmo/detail/visibility.hpp>
+#include <pagmo/logger.hpp>
 #include <pagmo/population.hpp>
 #include <pagmo/rng.hpp>
 #include <pagmo/s11n.hpp>
@@ -222,6 +224,26 @@ public:
     {
         return m_log;
     }
+    /// Set the in-run logger.
+    /**
+     * Once every <tt>l.get_interval()</tt> generations, a pagmo::generation_record is emitted with the best
+     * particle-best position found so far and the extra quantities ``mean_vel``, ``mean_lbest`` and
+     * ``avg_dist`` (see pso::set_verbosity()).
+     *
+     * @param l the logger.
+     */
+    void set_logger(logger l)
+    {
+        m_logger = std::move(l);
+    }
+    /// Get the in-run logger.
+    /**
+     * @return a reference to the logger.
+     */
+    const logger &get_logger() const
+    {
+        return m_logger;
+    }
 
 private:
     struct memory {
@@ -247,7 +269,7 @@ private:
     void serialize(Archive &ar)
     {
         detail::archive(ar, m_max_gen, m_omega, m_eta1, m_eta2, m_max_vel, m_variant, m_neighb_type, m_neighb_param,
-                        m_memory, m_memory_data, m_e, m_seed, m_verbosity, m_log);
+                        m_memory, m_memory_data, m_e, m_seed, m_verbosity, m_log, m_logger);
     }
 
     PAGMO_DLL_LOCAL vector_double
@@ -282,6 +304,7 @@ private:
     unsigned m_seed;
     unsigned m_verbosity;
     mutable log_type m_log;
+    mutable logger m_logger;
 };
 
 } // namespace pagmo

@@ -39,6 +39,7 @@ class PAGMO_DLL_PUBLIC archipelago;
 class PAGMO_DLL_PUBLIC algorithm;
 class PAGMO_DLL_PUBLIC bfe;
 class PAGMO_DLL_PUBLIC island;
+class PAGMO_DLL_PUBLIC logger;
 class PAGMO_DLL_PUBLIC population;
 class PAGMO_DLL_PUBLIC problem;
 class PAGMO_DLL_PUBLIC topology;

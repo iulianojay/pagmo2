@@ -36,11 +36,13 @@ see https://www.gnu.org/licenses/. */
 #include <optional>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <pagmo/algorithm.hpp>
 #include <pagmo/detail/eigen_s11n.hpp>
 #include <pagmo/detail/visibility.hpp>
+#include <pagmo/logger.hpp>
 #include <pagmo/population.hpp>
 #include <pagmo/rng.hpp>
 #include <pagmo/s11n.hpp>
@@ -219,6 +221,25 @@ public:
     {
         return m_log;
     }
+    /// Set the in-run logger.
+    /**
+     * Once every <tt>l.get_interval()</tt> generations, a pagmo::generation_record is emitted with
+     * the current champion and the extra quantities ``dx``, ``df`` and ``sigma`` (see cmaes::set_verbosity()).
+     *
+     * @param l the logger.
+     */
+    void set_logger(logger l)
+    {
+        m_logger = std::move(l);
+    }
+    /// Get the in-run logger.
+    /**
+     * @return a reference to the logger.
+     */
+    const logger &get_logger() const
+    {
+        return m_logger;
+    }
 
 private:
     // Object serialization
@@ -229,7 +250,7 @@ private:
 
         detail::archive(ar, m_gen, m_cc, m_cs, m_c1, m_cmu, m_sigma0, m_ftol, m_xtol, m_memory, m_force_bounds, sigma,
                         mean, variation, newpop, B, D, C, invsqrtC, pc, ps, counteval, eigeneval, m_e, m_seed,
-                        m_verbosity, m_log, m_bfe);
+                        m_verbosity, m_log, m_bfe, m_logger);
     }
 
     // Eigen stores indexes and sizes as signed types, while PaGMO
@@ -274,6 +295,7 @@ private:
     unsigned m_seed;
     unsigned m_verbosity;
     mutable log_type m_log;
+    mutable logger m_logger;
     std::optional<bfe> m_bfe;
 };
 

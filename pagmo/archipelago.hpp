@@ -624,6 +624,9 @@ public:
     // Get the decision vectors of the islands' champions.
     std::vector<vector_double> get_champions_x() const;
 
+    // Install a logger into all the islands.
+    void set_logger(const logger &);
+
     // Get the migration log.
     migration_log_t get_migration_log() const;
     // Get the database of migrants.

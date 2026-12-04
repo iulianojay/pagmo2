@@ -47,6 +47,7 @@ see https://www.gnu.org/licenses/. */
 #include <pagmo/exceptions.hpp>
 #include <pagmo/io.hpp>
 #include <pagmo/island.hpp>
+#include <pagmo/logger.hpp>
 #include <pagmo/topology.hpp>
 #include <pagmo/types.hpp>
 #include <pagmo/utils/cast.hpp>
@@ -610,6 +611,24 @@ void archipelago::set_migrants_db(migrants_db_t mig)
 
     std::lock_guard<std::mutex> lock(m_migrants_mutex);
     m_migrants = std::move(mig);
+}
+
+/// Install a logger into all the islands.
+/**
+ * This method will invoke island::set_logger() with a copy of \p l on every island currently in the archipelago.
+ * Each copy records the index of its island in its context. Islands added afterwards are not affected.
+ *
+ * This method should not be called while the archipelago is evolving.
+ *
+ * @param l the logger.
+ *
+ * @throws unspecified any exception thrown by island::set_logger().
+ */
+void archipelago::set_logger(const logger &l)
+{
+    for (auto &isl_ptr : m_islands) {
+        isl_ptr->set_logger(l);
+    }
 }
 
 /// Get the migration log.

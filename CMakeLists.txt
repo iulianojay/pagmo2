@@ -254,6 +254,7 @@ set(PAGMO_SRC_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/pagmo/topology.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/pagmo/r_policy.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/pagmo/s_policy.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/pagmo/logger.cpp"
 
     # UDP.
     "${CMAKE_CURRENT_SOURCE_DIR}/pagmo/problems/null_problem.cpp"
@@ -319,6 +320,11 @@ set(PAGMO_SRC_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/pagmo/topologies/fully_connected.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/pagmo/topologies/ring.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/pagmo/topologies/free_form.cpp"
+
+    # UDL.
+    "${CMAKE_CURRENT_SOURCE_DIR}/pagmo/loggers/buffer_logger.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/pagmo/loggers/callback_logger.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/pagmo/loggers/stream_logger.cpp"
 
     # UDRP.
     "${CMAKE_CURRENT_SOURCE_DIR}/pagmo/r_policies/fair_replace.cpp"

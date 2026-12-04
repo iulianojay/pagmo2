@@ -46,6 +46,7 @@ see https://www.gnu.org/licenses/. */
 #include <pagmo/detail/typeid_name_extract.hpp>
 #include <pagmo/detail/visibility.hpp>
 #include <pagmo/exceptions.hpp>
+#include <pagmo/logger.hpp>
 #include <pagmo/population.hpp>
 #include <pagmo/s11n.hpp>
 #include <pagmo/threading.hpp>
@@ -111,6 +112,23 @@ concept OverrideHasSetVerbosity = requires(const T &t) {
     { t.has_set_verbosity() } -> std::same_as<bool>;
 };
 
+/// Detect the \p set_logger() and \p get_logger() methods.
+/**
+ * This concept will be satisfied if \p T provides methods with
+ * the following signatures:
+ * @code{.unparsed}
+ * void set_logger(pagmo::logger);
+ * const pagmo::logger &get_logger() const;  // or any type convertible to pagmo::logger
+ * @endcode
+ * These methods are part of the interface for the definition of an algorithm
+ * (see pagmo::algorithm).
+ */
+template <typename T>
+concept HasSetLogger = requires(T &t, const T &ct, const logger &l) {
+    { t.set_logger(l) } -> std::same_as<void>;
+    { ct.get_logger() } -> std::convertible_to<logger>;
+};
+
 /// Detect \p evolve() method.
 /**
  * This concept will be satisfied if \p T provides a method with
@@ -171,6 +189,9 @@ struct PAGMO_DLL_PUBLIC_INLINE_CLASS algo_inner_base {
     virtual bool has_set_seed() const = 0;
     virtual void set_verbosity(unsigned) = 0;
     virtual bool has_set_verbosity() const = 0;
+    virtual void set_logger(const logger &) = 0;
+    virtual logger get_logger() const = 0;
+    virtual bool has_set_logger() const = 0;
     virtual std::string get_name() const = 0;
     virtual std::string get_extra_info() const = 0;
     virtual thread_safety get_thread_safety() const = 0;
@@ -223,6 +244,28 @@ struct PAGMO_DLL_PUBLIC_INLINE_CLASS algo_inner final : algo_inner_base {
     bool has_set_verbosity() const final
     {
         return has_set_verbosity_impl(m_value);
+    }
+    void set_logger(const logger &l) final
+    {
+        if constexpr (HasSetLogger<T>) {
+            m_value.set_logger(l);
+        } else {
+            pagmo_throw(not_implemented_error,
+                        "The set_logger() method has been invoked but it is not implemented in the UDA");
+        }
+    }
+    logger get_logger() const final
+    {
+        if constexpr (HasSetLogger<T>) {
+            return m_value.get_logger();
+        } else {
+            pagmo_throw(not_implemented_error,
+                        "The get_logger() method has been invoked but it is not implemented in the UDA");
+        }
+    }
+    bool has_set_logger() const final
+    {
+        return HasSetLogger<T>;
     }
     std::string get_name() const final
     {
@@ -404,6 +447,8 @@ namespace pagmo
  * bool has_set_seed() const;
  * void set_verbosity(unsigned);
  * bool has_set_verbosity() const;
+ * void set_logger(logger);
+ * const logger &get_logger() const;
  * std::string get_name() const;
  * std::string get_extra_info() const;
  * thread_safety get_thread_safety() const;
@@ -627,6 +672,21 @@ public:
         return m_has_set_verbosity;
     }
 
+    // Set the in-run logger.
+    void set_logger(logger);
+
+    // Get a copy of the in-run logger.
+    logger get_logger() const;
+
+    /// Check if the UDA supports in-run logging.
+    /**
+     * @return \p true if the UDA satisfies pagmo::HasSetLogger, \p false otherwise.
+     */
+    bool has_set_logger() const
+    {
+        return m_has_set_logger;
+    }
+
     /// Algorithm's name.
     /**
      * If the UDA satisfies pagmo::has_name, then this method will return the output of its <tt>%get_name()</tt> method.
@@ -717,13 +777,15 @@ private:
     template <typename Archive>
     void save(Archive &ar) const
     {
-        detail::to_archive(ar, m_ptr, m_has_set_seed, m_has_set_verbosity, m_name, m_thread_safety);
+        detail::to_archive(ar, m_ptr, m_has_set_seed, m_has_set_verbosity, m_has_set_logger, m_name,
+                           m_thread_safety);
     }
     template <typename Archive>
     void load(Archive &ar)
     {
         try {
-            detail::from_archive(ar, m_ptr, m_has_set_seed, m_has_set_verbosity, m_name, m_thread_safety);
+            detail::from_archive(ar, m_ptr, m_has_set_seed, m_has_set_verbosity, m_has_set_logger, m_name,
+                                 m_thread_safety);
         } catch (...) {
             *this = algorithm{};
             throw;
@@ -750,7 +812,9 @@ private:
     // the extra_info string cannot be here as it must reflect the changes from set_seed
     bool m_has_set_seed;
     bool m_has_set_verbosity;
+    bool m_has_set_logger;
     std::string m_name;
+    // NOTE: this is the minimum between the thread safety of the UDA and that of its logger.
     thread_safety m_thread_safety;
 };
 

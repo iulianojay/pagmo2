@@ -144,6 +144,7 @@ population pso::evolve(population pop) const
     // ---------------------------------------------------------------------------------------------------------
     // No throws, all valid: we clear the logs
     m_log.clear();
+    m_logger.on_evolve_begin(pop);
 
     auto swarm_size = pop.size();
     // Some vectors used are allocated here.
@@ -392,54 +393,55 @@ population pso::evolve(population pop) const
         // reset swarm topology if no improvement was observed in the best found fitness value
         if (m_neighb_type == 4u && !best_fit_improved) initialize_topology__adaptive_random(neighb);
         // Logs and prints (verbosity modes > 1: a line is added every m_verbosity generations)
-        if (m_verbosity > 0u) {
-            // Every m_verbosity generations print a log line
-            if (gen % m_verbosity == 1u || m_verbosity == 1u) {
-                // We compute the number of fitness evaluations made
-                auto feval_count = prob.get_fevals() - fevals0;
-                // We compute the average across the swarm of the best fitness encountered
-                vector_double local_fits(swarm_size);
-                for (decltype(swarm_size) i = 0u; i < swarm_size; ++i) {
-                    local_fits[i] = lbfit[i][0];
+        const bool verbosity_due = m_verbosity > 0u && (gen % m_verbosity == 1u || m_verbosity == 1u);
+        const bool logger_due = m_logger.should_log(gen);
+        if (verbosity_due || logger_due) {
+            // We compute the number of fitness evaluations made
+            auto feval_count = prob.get_fevals() - fevals0;
+            // We compute the average across the swarm of the best fitness encountered
+            vector_double local_fits(swarm_size);
+            for (decltype(swarm_size) i = 0u; i < swarm_size; ++i) {
+                local_fits[i] = lbfit[i][0];
+            }
+            auto lb_avg
+                = std::accumulate(local_fits.begin(), local_fits.end(), 0.) / static_cast<double>(local_fits.size());
+            // We compute the best fitness encountered so far across generations and across the swarm
+            // TODO: distance returns a signed type that can be overflown by the local_fits::size_type
+            auto idx_best = std::distance(std::begin(local_fits),
+                                          std::min_element(std::begin(local_fits), std::end(local_fits)));
+            auto best = local_fits[static_cast<vector_double::size_type>(idx_best)];
+            // We compute a measure for the average particle velocity across the swarm
+            auto mean_velocity = 0.;
+            for (decltype(V.size()) i = 0u; i < V.size(); ++i) {
+                for (decltype(V[i].size()) j = 0u; j < V[i].size(); ++j) {
+                    if (ub[j] > lb[j]) {
+                        mean_velocity += std::abs(V[i][j] / (ub[j] - lb[j]));
+                    } // else 0
                 }
-                auto lb_avg = std::accumulate(local_fits.begin(), local_fits.end(), 0.)
-                              / static_cast<double>(local_fits.size());
-                // We compute the best fitness encountered so far across generations and across the swarm
-                // TODO: distance returns a signed type that can be overflown by the local_fits::size_type
-                auto idx_best = std::distance(std::begin(local_fits),
-                                              std::min_element(std::begin(local_fits), std::end(local_fits)));
-                auto best = local_fits[static_cast<vector_double::size_type>(idx_best)];
-                // We compute a measure for the average particle velocity across the swarm
-                auto mean_velocity = 0.;
-                for (decltype(V.size()) i = 0u; i < V.size(); ++i) {
-                    for (decltype(V[i].size()) j = 0u; j < V[i].size(); ++j) {
-                        if (ub[j] > lb[j]) {
-                            mean_velocity += std::abs(V[i][j] / (ub[j] - lb[j]));
+                mean_velocity /= static_cast<double>(V[i].size());
+            }
+            // We compute the average distance across particles (NOTE: N^2 complexity)
+            auto avg_dist = 0.;
+            for (decltype(X.size()) i = 0u; i < X.size(); ++i) {
+                for (decltype(X.size()) j = i + 1u; j < X.size(); ++j) {
+                    auto x1 = X[i];
+                    auto x2 = X[j];
+                    double acc = 0.;
+                    for (decltype(x1.size()) k = 0u; k < x1.size(); ++k) {
+                        if (ub[k] > lb[k]) {
+                            acc += (x1[k] - x2[k]) * (x1[k] - x2[k]) / (ub[k] - lb[k]) / (ub[k] - lb[k]);
                         } // else 0
                     }
-                    mean_velocity /= static_cast<double>(V[i].size());
+                    avg_dist += std::sqrt(acc);
                 }
-                // We compute the average distance across particles (NOTE: N^2 complexity)
-                auto avg_dist = 0.;
-                for (decltype(X.size()) i = 0u; i < X.size(); ++i) {
-                    for (decltype(X.size()) j = i + 1u; j < X.size(); ++j) {
-                        auto x1 = X[i];
-                        auto x2 = X[j];
-                        double acc = 0.;
-                        for (decltype(x1.size()) k = 0u; k < x1.size(); ++k) {
-                            if (ub[k] > lb[k]) {
-                                acc += (x1[k] - x2[k]) * (x1[k] - x2[k]) / (ub[k] - lb[k]) / (ub[k] - lb[k]);
-                            } // else 0
-                        }
-                        avg_dist += std::sqrt(acc);
-                    }
-                }
-                avg_dist /= ((static_cast<double>(X.size()) - 1u) * static_cast<double>(X.size())) / 2.;
+            }
+            avg_dist /= ((static_cast<double>(X.size()) - 1u) * static_cast<double>(X.size())) / 2.;
+            if (verbosity_due) {
                 // We start printing
                 // Every 50 lines print the column names
                 if (count % 50u == 1u) {
-                    pagmo::print("\n", std::setw(7), "Gen:", std::setw(15), "Fevals:", std::setw(15),
-                                 "gbest:", std::setw(15), "Mean Vel.:", std::setw(15), "Mean lbest:", std::setw(15),
+                    pagmo::print("\n", std::setw(7), "Gen:", std::setw(15), "Fevals:", std::setw(15), "gbest:",
+                                 std::setw(15), "Mean Vel.:", std::setw(15), "Mean lbest:", std::setw(15),
                                  "Avg. Dist.:", '\n');
                 }
                 pagmo::print(std::setw(7), gen, std::setw(15), feval_count, std::setw(15), best, std::setw(15),
@@ -447,6 +449,12 @@ population pso::evolve(population pop) const
                 ++count;
                 // Logs
                 m_log.emplace_back(gen, feval_count, best, mean_velocity, lb_avg, avg_dist);
+            }
+            if (logger_due) {
+                const auto ib = static_cast<vector_double::size_type>(idx_best);
+                const named_value extra[]
+                    = {{"mean_vel", mean_velocity}, {"mean_lbest", lb_avg}, {"avg_dist", avg_dist}};
+                m_logger.on_generation({gen, feval_count, lbfit[ib], lbX[ib], extra});
             }
         }
     } // end of main PSO loop
@@ -464,6 +472,7 @@ population pso::evolve(population pop) const
         m_memory_data = pso::memory{V, X, lbX, fit, lbfit, best_fit, neighb, best_neighb};
     }
 
+    m_logger.on_evolve_end(pop);
     return pop;
 }
 

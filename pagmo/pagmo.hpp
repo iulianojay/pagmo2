@@ -39,6 +39,7 @@ see https://www.gnu.org/licenses/. */
 #include <pagmo/exceptions.hpp>
 #include <pagmo/io.hpp>
 #include <pagmo/island.hpp>
+#include <pagmo/logger.hpp>
 #include <pagmo/population.hpp>
 #include <pagmo/problem.hpp>
 #include <pagmo/r_policy.hpp>
@@ -143,6 +144,12 @@ see https://www.gnu.org/licenses/. */
 
 // Selection policies.
 #include <pagmo/s_policies/select_best.hpp>
+
+// Loggers.
+#include <pagmo/loggers/buffer_logger.hpp>
+#include <pagmo/loggers/callback_logger.hpp>
+#include <pagmo/loggers/null_logger.hpp>
+#include <pagmo/loggers/stream_logger.hpp>
 
 // Topologies.
 #include <pagmo/topologies/base_bgl_topology.hpp>

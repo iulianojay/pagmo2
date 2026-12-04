@@ -55,6 +55,7 @@ see https://www.gnu.org/licenses/. */
 #include <pagmo/detail/type_name.hpp>
 #include <pagmo/detail/typeid_name_extract.hpp>
 #include <pagmo/detail/visibility.hpp>
+#include <pagmo/logger.hpp>
 #include <pagmo/population.hpp>
 #include <pagmo/problem.hpp>
 #include <pagmo/r_policy.hpp>
@@ -445,6 +446,11 @@ struct PAGMO_DLL_PUBLIC island_data {
     // and pop is not necessary.
     r_policy r_pol;
     s_policy s_pol;
+    // The island's logger, which receives migration events.
+    // NOTE: it is accessed from the island's thread of execution
+    // during migration, hence the mutex.
+    std::mutex logger_mutex;
+    logger lgr;
     // The vector of futures.
     std::vector<std::future<void>> futures;
     // This will be explicitly set only during archipelago::push_back().
@@ -1135,6 +1141,10 @@ public:
     algorithm get_algorithm() const;
     // Set the algorithm.
     void set_algorithm(const algorithm &);
+    // Get the logger.
+    logger get_logger() const;
+    // Set the logger.
+    void set_logger(logger);
     // Get the population.
     population get_population() const;
     // Set the population.
@@ -1208,7 +1218,8 @@ private:
     template <typename Archive>
     void save(Archive &ar) const
     {
-        detail::to_archive(ar, m_ptr->isl_ptr, get_algorithm(), get_population(), m_ptr->r_pol, m_ptr->s_pol);
+        detail::to_archive(ar, m_ptr->isl_ptr, get_algorithm(), get_population(), m_ptr->r_pol, m_ptr->s_pol,
+                           get_logger());
     }
     template <typename Archive>
     void load(Archive &ar)
@@ -1217,7 +1228,8 @@ private:
         wait_check_ignore();
 
         try {
-            detail::from_archive(ar, m_ptr->isl_ptr, *m_ptr->algo, *m_ptr->pop, m_ptr->r_pol, m_ptr->s_pol);
+            detail::from_archive(ar, m_ptr->isl_ptr, *m_ptr->algo, *m_ptr->pop, m_ptr->r_pol, m_ptr->s_pol,
+                                 m_ptr->lgr);
         } catch (...) {
             *this = island{};
             throw;
