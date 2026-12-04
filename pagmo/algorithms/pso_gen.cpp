@@ -594,21 +594,6 @@ std::string pso_gen::get_extra_info() const
     return ss.str();
 }
 
-// Object serialization
-template <typename Archive>
-void pso_gen::serialize(Archive &ar, unsigned)
-{
-    detail::archive(ar, m_max_gen, m_omega, m_eta1, m_eta2, m_max_vel, m_variant, m_neighb_type, m_neighb_param,
-                    m_memory, m_memory_data, m_e, m_seed, m_verbosity, m_log, m_bfe);
-}
-
-// Object's memory serialization
-template <typename Archive>
-void pso_gen::memory::serialize(Archive &ar, unsigned)
-{
-    detail::archive(ar, m_V, m_X, m_lbX, m_fit, m_lbfit, m_best_fit, m_neighb, m_best_neighb);
-}
-
 /**
  *  @brief Get information on the best position already visited by any of a particle's neighbours
  *

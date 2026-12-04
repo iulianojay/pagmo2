@@ -333,7 +333,7 @@ TEST(pso_gen_test, bfe_usage_test_stoch)
     EXPECT_TRUE(pop.get_f() == pop_2.get_f());
 }
 
-BOOST_AUTO_TEST_CASE(pso_gen_memory_test)
+TEST(pso_gen_test, memory)
 {
     auto omega = 0.5;
     auto eta1 = 0.5;
@@ -371,21 +371,21 @@ BOOST_AUTO_TEST_CASE(pso_gen_memory_test)
                 return algo.extract<pso_gen>()->get_log();
             })();
 
-            BOOST_CHECK_CLOSE(std::get<2>(log1[0]), std::get<2>(log2[2]), 1e-8);
-            BOOST_CHECK_CLOSE(std::get<3>(log1[0]), std::get<3>(log2[2]), 1e-8);
-            BOOST_CHECK_CLOSE(std::get<4>(log1[0]), std::get<4>(log2[2]), 1e-8);
-            BOOST_CHECK_CLOSE(std::get<5>(log1[0]), std::get<5>(log2[2]), 1e-8);
+            EXPECT_NEAR(std::get<2>(log1[0]), std::get<2>(log2[2]), 1e-8);
+            EXPECT_NEAR(std::get<3>(log1[0]), std::get<3>(log2[2]), 1e-8);
+            EXPECT_NEAR(std::get<4>(log1[0]), std::get<4>(log2[2]), 1e-8);
+            EXPECT_NEAR(std::get<5>(log1[0]), std::get<5>(log2[2]), 1e-8);
 
             auto serialize_and_deserialize = [](algorithm &algo) {
                 std::stringstream ss;
                 {
-                    boost::archive::binary_oarchive oarchive(ss);
-                    oarchive << algo;
+                    cereal::BinaryOutputArchive oarchive(ss);
+                    oarchive(algo);
                 }
                 algo = algorithm{};
                 {
-                    boost::archive::binary_iarchive iarchive(ss);
-                    iarchive >> algo;
+                    cereal::BinaryInputArchive iarchive(ss);
+                    iarchive(algo);
                 }
             };
             auto log3 = ([&]() {
@@ -403,13 +403,13 @@ BOOST_AUTO_TEST_CASE(pso_gen_memory_test)
                 pop = algo.evolve(pop);
                 return algo.extract<pso_gen>()->get_log();
             })();
-            BOOST_CHECK_EQUAL(log1.size(), log3.size());
-            BOOST_CHECK_EQUAL(std::get<0>(log1[0]), std::get<0>(log3[0]));
-            BOOST_CHECK_EQUAL(std::get<1>(log1[0]), std::get<1>(log3[0]));
-            BOOST_CHECK_CLOSE(std::get<2>(log1[0]), std::get<2>(log3[0]), 1e-8);
-            BOOST_CHECK_CLOSE(std::get<3>(log1[0]), std::get<3>(log3[0]), 1e-8);
-            BOOST_CHECK_CLOSE(std::get<4>(log1[0]), std::get<4>(log3[0]), 1e-8);
-            BOOST_CHECK_CLOSE(std::get<5>(log1[0]), std::get<5>(log3[0]), 1e-8);
+            EXPECT_EQ(log1.size(), log3.size());
+            EXPECT_EQ(std::get<0>(log1[0]), std::get<0>(log3[0]));
+            EXPECT_EQ(std::get<1>(log1[0]), std::get<1>(log3[0]));
+            EXPECT_NEAR(std::get<2>(log1[0]), std::get<2>(log3[0]), 1e-8);
+            EXPECT_NEAR(std::get<3>(log1[0]), std::get<3>(log3[0]), 1e-8);
+            EXPECT_NEAR(std::get<4>(log1[0]), std::get<4>(log3[0]), 1e-8);
+            EXPECT_NEAR(std::get<5>(log1[0]), std::get<5>(log3[0]), 1e-8);
         }
     }
 }

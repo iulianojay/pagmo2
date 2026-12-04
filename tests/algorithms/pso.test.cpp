@@ -184,7 +184,7 @@ TEST(pso_test, serialization_test)
     }
 }
 
-BOOST_AUTO_TEST_CASE(pso_memory_test)
+TEST(pso_test, memory)
 {
     // We check here that when memory is true calling evolve(pop) multiple times on 1 gen
     // is the same as calling 1 time evolve with multiple gens
@@ -226,25 +226,25 @@ BOOST_AUTO_TEST_CASE(pso_memory_test)
 
             // indexes 0 (Gen) and 1 (Fevals) may be different
             // Check index 2 (gbest)
-            BOOST_CHECK_CLOSE(std::get<2>(log1[0]), std::get<2>(log2[2]), 1e-8);
+            EXPECT_NEAR(std::get<2>(log1[0]), std::get<2>(log2[2]), 1e-8);
             // Check index 3 (Mean Vel.)
-            BOOST_CHECK_CLOSE(std::get<3>(log1[0]), std::get<3>(log2[2]), 1e-8);
+            EXPECT_NEAR(std::get<3>(log1[0]), std::get<3>(log2[2]), 1e-8);
             // Check index 4 (Mean lbest)
-            BOOST_CHECK_CLOSE(std::get<4>(log1[0]), std::get<4>(log2[2]), 1e-8);
+            EXPECT_NEAR(std::get<4>(log1[0]), std::get<4>(log2[2]), 1e-8);
             // Check index 5 (Avg. Dist.)
-            BOOST_CHECK_CLOSE(std::get<5>(log1[0]), std::get<5>(log2[2]), 1e-8);
+            EXPECT_NEAR(std::get<5>(log1[0]), std::get<5>(log2[2]), 1e-8);
 
             // Make sure serializing and deserializing between evolutions gives the same answer
             auto serialize_and_deserialize = [](algorithm &algo) {
                 std::stringstream ss;
                 {
-                    boost::archive::binary_oarchive oarchive(ss);
-                    oarchive << algo;
+                    cereal::BinaryOutputArchive oarchive(ss);
+                    oarchive(algo);
                 }
                 algo = algorithm{};
                 {
-                    boost::archive::binary_iarchive iarchive(ss);
-                    iarchive >> algo;
+                    cereal::BinaryInputArchive iarchive(ss);
+                    iarchive(algo);
                 }
             };
             auto log3 = ([&]() {
@@ -263,19 +263,19 @@ BOOST_AUTO_TEST_CASE(pso_memory_test)
                 return algo.extract<pso>()->get_log();
             })();
             // While comparing the serialized vs non-serialized versions, all logs must be the same.
-            BOOST_CHECK_EQUAL(log1.size(), log3.size());
+            EXPECT_EQ(log1.size(), log3.size());
             // Check index 0 (Gen)
-            BOOST_CHECK_EQUAL(std::get<0>(log1[0]), std::get<0>(log3[0]));
+            EXPECT_EQ(std::get<0>(log1[0]), std::get<0>(log3[0]));
             // Check index 1 (Fevals)
-            BOOST_CHECK_EQUAL(std::get<1>(log1[0]), std::get<1>(log3[0]));
+            EXPECT_EQ(std::get<1>(log1[0]), std::get<1>(log3[0]));
             // Check index 2 (gbest)
-            BOOST_CHECK_CLOSE(std::get<2>(log1[0]), std::get<2>(log3[0]), 1e-8);
+            EXPECT_NEAR(std::get<2>(log1[0]), std::get<2>(log3[0]), 1e-8);
             // Check index 3 (Mean Vel.)
-            BOOST_CHECK_CLOSE(std::get<3>(log1[0]), std::get<3>(log3[0]), 1e-8);
+            EXPECT_NEAR(std::get<3>(log1[0]), std::get<3>(log3[0]), 1e-8);
             // Check index 4 (Mean lbest)
-            BOOST_CHECK_CLOSE(std::get<4>(log1[0]), std::get<4>(log3[0]), 1e-8);
+            EXPECT_NEAR(std::get<4>(log1[0]), std::get<4>(log3[0]), 1e-8);
             // Check index 5 (Avg. Dist.)
-            BOOST_CHECK_CLOSE(std::get<5>(log1[0]), std::get<5>(log3[0]), 1e-8);
+            EXPECT_NEAR(std::get<5>(log1[0]), std::get<5>(log3[0]), 1e-8);
         }
     }
 }

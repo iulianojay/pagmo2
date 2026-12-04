@@ -201,7 +201,10 @@ private:
         vector_double m_best_neighb;
 
         template <typename Archive>
-        void serialize(Archive &, unsigned);
+        void serialize(Archive &ar)
+        {
+            detail::archive(ar, m_V, m_X, m_lbX, m_fit, m_lbfit, m_best_fit, m_neighb, m_best_neighb);
+        }
     };
 
     // Object serialization
@@ -209,9 +212,8 @@ private:
     template <typename Archive>
     void serialize(Archive &ar)
     {
-
-        detail::archive(ar, m_max_gen, m_omega, m_eta1, m_eta2, m_max_vel, m_variant, m_neighb_type, m_neighb_param, m_e,
-                        m_seed, m_verbosity, m_log, m_bfe);
+        detail::archive(ar, m_max_gen, m_omega, m_eta1, m_eta2, m_max_vel, m_variant, m_neighb_type, m_neighb_param,
+                        m_memory, m_memory_data, m_e, m_seed, m_verbosity, m_log, m_bfe);
     }
 
     PAGMO_DLL_LOCAL vector_double
@@ -240,7 +242,7 @@ private:
     unsigned m_neighb_param;
     // memory
     bool m_memory;
-    mutable boost::optional<pso_gen::memory> m_memory_data;
+    mutable std::optional<pso_gen::memory> m_memory_data;
     mutable detail::random_engine_type m_e;
     unsigned m_seed;
     unsigned m_verbosity;

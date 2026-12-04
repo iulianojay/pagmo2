@@ -46,10 +46,6 @@ see https://www.gnu.org/licenses/. */
 #include <pagmo/types.hpp>
 #include <pagmo/utils/generic.hpp>
 
-// NOTE: apparently this must be included *after*
-// the other serialization headers.
-#include <boost/serialization/optional.hpp>
-
 namespace pagmo
 {
 
@@ -504,21 +500,6 @@ std::string pso::get_extra_info() const
     stream(ss, "\n\tSeed: ", m_seed);
     stream(ss, "\n\tVerbosity: ", m_verbosity);
     return ss.str();
-}
-
-// Object serialization
-template <typename Archive>
-void pso::serialize(Archive &ar, unsigned)
-{
-    detail::archive(ar, m_max_gen, m_omega, m_eta1, m_eta2, m_max_vel, m_variant, m_neighb_type, m_neighb_param,
-                    m_memory, m_memory_data, m_e, m_seed, m_verbosity, m_log);
-}
-
-// Object's memory serialization
-template <typename Archive>
-void pso::memory::serialize(Archive &ar, unsigned)
-{
-    detail::archive(ar, m_V, m_X, m_lbX, m_fit, m_lbfit, m_best_fit, m_neighb, m_best_neighb);
 }
 
 /**

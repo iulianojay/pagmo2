@@ -8,12 +8,32 @@ endif()
 include(CMakeFindDependencyMacro)
 find_dependency(Threads)
 find_dependency(TBB CONFIG)
-find_dependency(Boost 1.68.0 COMPONENTS serialization)
-set(_PAGMO_CONFIG_OLD_MODULE_PATH "${CMAKE_MODULE_PATH}")
-list(APPEND CMAKE_MODULE_PATH "${_PAGMO_CONFIG_SELF_DIR}")
 @_PAGMO_CONFIG_OPTIONAL_DEPS@
 set(CMAKE_MODULE_PATH "${_PAGMO_CONFIG_OLD_MODULE_PATH}")
 unset(_PAGMO_CONFIG_OLD_MODULE_PATH)
+
+# Graaf and cereal are header-only and have no installable CMake package of
+# their own; their headers are installed alongside pagmo's (see CMakeLists.txt),
+# so reconstruct the imported targets here instead of via find_package/find_dependency.
+if(NOT TARGET Graaf::Graaf OR NOT TARGET cereal::cereal)
+    get_filename_component(_PAGMO_CONFIG_PREFIX_DIR "${_PAGMO_CONFIG_SELF_DIR}/../../../" ABSOLUTE)
+
+    if(NOT TARGET Graaf::Graaf)
+        add_library(Graaf::Graaf INTERFACE IMPORTED)
+        set_target_properties(Graaf::Graaf PROPERTIES
+            INTERFACE_INCLUDE_DIRECTORIES "${_PAGMO_CONFIG_PREFIX_DIR}/include"
+        )
+    endif()
+
+    if(NOT TARGET cereal::cereal)
+        add_library(cereal::cereal INTERFACE IMPORTED)
+        set_target_properties(cereal::cereal PROPERTIES
+            INTERFACE_INCLUDE_DIRECTORIES "${_PAGMO_CONFIG_PREFIX_DIR}/include"
+        )
+    endif()
+
+    unset(_PAGMO_CONFIG_PREFIX_DIR)
+endif()
 
 include(${_PAGMO_CONFIG_SELF_DIR}/pagmo_export.cmake)
 

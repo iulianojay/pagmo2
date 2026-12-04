@@ -592,6 +592,18 @@ endif()
 install(DIRECTORY pagmo/ DESTINATION include/pagmo FILES_MATCHING PATTERN "*.hpp")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/include/pagmo/config.hpp" DESTINATION include/pagmo)
 
+# Graaf is header-only and has no installable CMake package of its own, so its
+# headers are installed alongside pagmo's and Graaf::Graaf is reconstructed as
+# an installed imported target in pagmo-config.cmake (see below).
+install(DIRECTORY "${graaflib_SOURCE_DIR}/include/graaflib" DESTINATION include)
+
+# cereal, when fetched via CPM (JUST_INSTALL_CEREAL only affects its own
+# standalone install target, not ours), has no installable CMake package
+# reachable from this build either, so install its headers the same way.
+if(NOT cereal_FOUND AND DEFINED cereal_SOURCE_DIR)
+    install(DIRECTORY "${cereal_SOURCE_DIR}/include/cereal" DESTINATION include)
+endif()
+
 # Installation of the library.
 install(TARGETS pagmo
     EXPORT pagmo_export
