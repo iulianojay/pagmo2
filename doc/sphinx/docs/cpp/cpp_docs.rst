@@ -19,6 +19,7 @@ Core classes
   topology
   r_policy
   s_policy
+  logger
 
 Implemented algorithms
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -90,6 +91,7 @@ Implemented islands
 
   islands/thread_island
   islands/fork_island
+  islands/mpi_island
 
 Implemented batch evaluators
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
