@@ -961,6 +961,8 @@ void island::set_logger(logger l)
         algo.set_logger(l);
         set_algorithm(algo);
     }
+    // NOTE: the algorithm's name is recorded also in the island's copy, so that island events can name it.
+    l.set_algorithm_name(algo.get_name());
 
     std::lock_guard<std::mutex> lock(m_ptr->logger_mutex);
     m_ptr->lgr = std::move(l);

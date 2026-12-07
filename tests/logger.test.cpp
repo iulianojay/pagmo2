@@ -181,7 +181,10 @@ TEST(logger_test, should_log_interval)
         }
     }
     EXPECT_EQ(logged, (std::vector<unsigned long long>{1u, 4u, 7u, 10u}));
-    EXPECT_FALSE(logger{buffer_logger{0u}}.is_enabled());
+    // A zero interval disables generation records only.
+    logger zero{buffer_logger{0u}};
+    EXPECT_TRUE(zero.is_enabled());
+    EXPECT_FALSE(zero.should_log(1u));
 }
 
 TEST(logger_test, algorithm_without_logger_support)
@@ -303,6 +306,7 @@ TEST(logger_test, archipelago_context_and_migrations)
 
         const auto isl_logger = archi[i].get_logger();
         EXPECT_EQ(isl_logger.get_context().island_idx, i);
+        EXPECT_EQ(isl_logger.get_context().algorithm_name, algo.get_name());
         for (const auto &m : isl_logger.extract<buffer_logger>()->get_migrations()) {
             EXPECT_EQ(m.dst_island, i);
             ++n_migrations;
@@ -494,6 +498,18 @@ TEST(logger_test, island_events_timeline)
             }
             EXPECT_TRUE(inside);
         }
+    }
+}
+
+TEST(logger_test, zero_interval_keeps_island_events)
+{
+    archipelago archi{ring{}, 2u, de{5u, 0.8, 0.9, 2u, 0., 0.}, rosenbrock{4u}, 20u};
+    archi.set_logger(logger{buffer_logger{0u}});
+    archi.evolve(2u);
+    archi.wait_check();
+    for (std::size_t i = 0; i < archi.size(); ++i) {
+        EXPECT_EQ(get_buffer(archi[i]).get_island_events().size(), 4u);
+        EXPECT_TRUE(get_buffer(archi[i].get_algorithm()).get_generations().empty());
     }
 }
 

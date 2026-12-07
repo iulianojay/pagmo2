@@ -39,7 +39,7 @@ namespace pagmo
 
 /// Constructor.
 /**
- * @param interval one generation every \p interval is recorded (0 disables logging).
+ * @param interval one generation every \p interval is recorded (0 disables generation records).
  * @param store_x whether to store the decision vector of the champion in each generation entry.
  * @param reserve number of generation entries to pre-allocate.
  */

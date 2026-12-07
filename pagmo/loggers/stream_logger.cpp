@@ -73,7 +73,7 @@ void stream_extra(std::ostringstream &oss, std::span<const named_value> extra)
 
 /// Constructor.
 /**
- * @param interval one generation every \p interval is printed (0 disables logging).
+ * @param interval one generation every \p interval is printed (0 disables generation records).
  * @param t the output stream.
  */
 stream_logger::stream_logger(unsigned interval, target t) : m_interval(interval), m_target(t) {}

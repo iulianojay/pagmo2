@@ -432,15 +432,19 @@ concept LoggerGenericCtorEnabler
  * void on_mo_generation(const logger_context &, const mo_generation_record &);
  * void on_migration(const logger_context &, const migration_record &);
  * void on_island_event(const logger_context &, const island_event_record &);
- * unsigned get_interval() const;      // 0 disables logging, default is 1
+ * unsigned get_interval() const;      // 0 disables generation records, default is 1
  * std::string get_name() const;
  * std::string get_extra_info() const;
  * thread_safety get_thread_safety() const;
  * @endcode
  *
  * The interval is queried only once at construction, so that checking whether a generation must be logged
- * is a cheap operation on a cached integer. A default-constructed logger contains a pagmo::null_logger, whose
- * interval is zero: in that case, all the event methods are no-ops.
+ * is a cheap operation on a cached integer. The interval only controls generation records: a logger with a
+ * zero interval still receives evolution, migration and island events. This allows to observe islands
+ * without paying for the assembly of generation records (some algorithms compute extra statistics for them).
+ *
+ * A default-constructed logger contains a pagmo::null_logger, which disables the logger altogether:
+ * in that case, all the event methods are no-ops.
  *
  * Loggers are value types. When a logger is passed to an algorithm or an island, a copy is stored, so that,
  * by default, loggers owned by different islands never share state (and thus never require
@@ -508,10 +512,10 @@ public:
         return extract<T>() != nullptr;
     }
 
-    /// Check whether the logger is enabled (i.e., its interval is nonzero).
+    /// Check whether the logger is enabled (i.e., it does not contain a pagmo::null_logger).
     bool is_enabled() const noexcept
     {
-        return m_interval != 0u;
+        return m_enabled;
     }
     /// Check whether generation \p gen (1-based) must be logged.
     /**
@@ -523,18 +527,19 @@ public:
         return m_interval != 0u && gen % m_interval == 1u % m_interval;
     }
 
-    // Event methods. They are all no-ops if the logger is disabled.
+    // Event methods. They are all no-ops if the logger is disabled. Generation records
+    // are also ignored if the interval is zero.
     void on_evolve_begin(const population &);
     void on_generation(const generation_record &r)
     {
-        if (is_enabled()) {
+        if (m_interval != 0u) {
             ptr()->on_generation(m_ctx, r);
         }
     }
     void on_evolve_end(const population &);
     void on_mo_generation(const mo_generation_record &r)
     {
-        if (is_enabled()) {
+        if (m_interval != 0u) {
             ptr()->on_mo_generation(m_ctx, r);
         }
     }
@@ -601,13 +606,13 @@ private:
     template <typename Archive>
     void save(Archive &ar) const
     {
-        detail::to_archive(ar, m_ptr, m_name, m_interval, m_thread_safety, m_ctx);
+        detail::to_archive(ar, m_ptr, m_name, m_interval, m_enabled, m_thread_safety, m_ctx);
     }
     template <typename Archive>
     void load(Archive &ar)
     {
         try {
-            detail::from_archive(ar, m_ptr, m_name, m_interval, m_thread_safety, m_ctx);
+            detail::from_archive(ar, m_ptr, m_name, m_interval, m_enabled, m_thread_safety, m_ctx);
         } catch (...) {
             *this = logger{};
             throw;
@@ -632,6 +637,7 @@ private:
     // lifetime of logger, but we cannot mark them as such because of serialization.
     std::string m_name;
     unsigned m_interval = 0;
+    bool m_enabled = false;
     thread_safety m_thread_safety = thread_safety::basic;
     logger_context m_ctx;
 };

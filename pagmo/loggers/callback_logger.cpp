@@ -41,7 +41,7 @@ callback_logger::callback_logger() : callback_logger(generation_callback{}) {}
 /// Constructor.
 /**
  * @param gen_cb callable invoked for each logged generation (may be empty).
- * @param interval one generation every \p interval is forwarded to \p gen_cb (0 disables logging).
+ * @param interval one generation every \p interval is forwarded to \p gen_cb (0 disables generation records).
  * @param ts thread safety level of the callables.
  * @param mig_cb callable invoked for each accepted migrant (may be empty).
  * @param mo_gen_cb callable invoked for each logged generation of multi-objective algorithms (may be empty).

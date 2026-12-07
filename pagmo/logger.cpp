@@ -29,6 +29,7 @@ see https://www.gnu.org/licenses/. */
 #include <ostream>
 #include <string>
 #include <typeindex>
+#include <typeinfo>
 #include <utility>
 
 #include <pagmo/detail/type_name.hpp>
@@ -51,18 +52,19 @@ void logger::generic_ctor_impl()
 {
     m_name = ptr()->get_name();
     m_interval = ptr()->get_interval();
+    m_enabled = ptr()->get_type_index() != std::type_index(typeid(null_logger));
     m_thread_safety = ptr()->get_thread_safety();
 }
 
 logger::logger(const logger &other)
-    : m_ptr(other.m_ptr->clone()), m_name(other.m_name), m_interval(other.m_interval),
+    : m_ptr(other.m_ptr->clone()), m_name(other.m_name), m_interval(other.m_interval), m_enabled(other.m_enabled),
       m_thread_safety(other.m_thread_safety), m_ctx(other.m_ctx)
 {
 }
 
 logger::logger(logger &&other) noexcept
     : m_ptr(std::move(other.m_ptr)), m_name(std::move(other.m_name)), m_interval(other.m_interval),
-      m_thread_safety(other.m_thread_safety), m_ctx(std::move(other.m_ctx))
+      m_enabled(other.m_enabled), m_thread_safety(other.m_thread_safety), m_ctx(std::move(other.m_ctx))
 {
 }
 
@@ -72,6 +74,7 @@ logger &logger::operator=(logger &&other) noexcept
         m_ptr = std::move(other.m_ptr);
         m_name = std::move(other.m_name);
         m_interval = other.m_interval;
+        m_enabled = other.m_enabled;
         m_thread_safety = other.m_thread_safety;
         m_ctx = std::move(other.m_ctx);
     }

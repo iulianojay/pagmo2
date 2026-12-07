@@ -16,8 +16,10 @@ migration and evolution-step events to their own logger (see :cpp:func:`island::
 
 The design minimises the performance impact:
 
-* a default-constructed :cpp:class:`logger` contains a :cpp:class:`null_logger` with a zero interval,
-  so a disabled logger costs a single branch on a cached integer per generation;
+* a default-constructed :cpp:class:`logger` contains a :cpp:class:`null_logger`, so a disabled logger
+  costs a single branch on a cached integer per generation;
+* the interval only controls generation records: with a zero interval, a logger still receives island,
+  migration and evolution begin/end events, without the algorithms assembling any generation record;
 * the logging interval is read once, at construction, and records are only assembled for the
   generations that must be logged;
 * records are non-owning views (``std::span``) into data that the algorithm already holds, and
@@ -141,7 +143,7 @@ The logger class
       void on_mo_generation(const logger_context &, const mo_generation_record &);
       void on_migration(const logger_context &, const migration_record &);
       void on_island_event(const logger_context &, const island_event_record &);
-      unsigned get_interval() const;          // 0 disables logging, default 1
+      unsigned get_interval() const;          // 0 disables generation records, default 1
       std::string get_name() const;
       std::string get_extra_info() const;
       thread_safety get_thread_safety() const; // default thread_safety::basic
@@ -160,7 +162,7 @@ The logger class
 
    .. cpp:function:: bool is_enabled() const noexcept
 
-      :return: ``true`` if the interval is nonzero.
+      :return: ``true`` unless the logger contains a :cpp:class:`null_logger`.
 
    .. cpp:function:: bool should_log(unsigned long long gen) const noexcept
 
@@ -217,7 +219,7 @@ Built-in loggers
 
    *#include <pagmo/loggers/null_logger.hpp>*
 
-   The default UDL. Its interval is zero, which disables logging.
+   The default UDL, which disables the logger altogether.
 
 .. cpp:class:: buffer_logger
 
